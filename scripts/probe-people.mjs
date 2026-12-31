@@ -243,6 +243,23 @@ try {
 		JSON.stringify(again),
 	);
 	await ends(cast.survivor);
+	await page.evaluate(async (id) => {
+		const { HAIL_RANGE_KM } = await import("/src/conversation.ts");
+		const g = window.__seelite;
+		const { pos } = g.world.system.byId.get(id);
+		g.world.ship.pos = { ...pos, y: pos.y + 2 * HAIL_RANGE_KM };
+	}, cast.from);
+	await openPage();
+	await press("person", cast.survivor);
+	const beyond = await read();
+	const offered = await page.locator('[data-live-comms-reply="hail"]').count();
+	await shot("survivor-out-of-range");
+	check(
+		"out of radio range they stay listed, once, and cannot be hailed",
+		offered === 0 &&
+			beyond.people.filter(({ id }) => id === cast.survivor).length === 1,
+		JSON.stringify({ offered, people: beyond.people }),
+	);
 
 	await stand("promised", cast.to);
 	const bound = await hail(cast.merchant, "buyer-promise");

@@ -725,7 +725,10 @@ Every row holds `lastAtS` and `remarks`. The limits are `PEOPLE_KEPT` and
 `REMARKS_KEPT` in `src/conversation.ts`.
 
 While an incident is kept, its people are in its own `memory`, and a contact there may
-hold `lastAtS`, `remarks` and `ashore`. When a new incident is armed and an old one is
+hold `lastAtS`, `remarks` and `ashore`. All three are optional. `ashore` is
+`{ galaxy, system, stationId }`, must name a station that exists, and is allowed only
+beside a broken passage. A fault in any of them refuses the save with a message that
+starts with `incident memory:` and names the person and the fault. When a new incident is armed and an old one is
 let go, its people move to the list. A survivor whose incident is still kept is refused
 in the list. A malformed row refuses the save with a message that starts with
 `known people:` and names the person and the fault.

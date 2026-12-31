@@ -5,7 +5,8 @@ The lines that #1575 ships were approved on 2026-12-25 for the first iteration: 
 opening, goodbye and refusal, the ship's own lines, the words of the screen and the
 changelog sentence. The lines of ordinary pilots, stations and raiders in §11 were
 approved on 2026-12-30 for #1577, and the lines of the people who remember the pilot for
-#1578. The principal flies #1575 and judges the number of replies after it
+#1578. The goodbyes of those people and the words of the Comms page followed on
+2026-12-31. The principal flies #1575 and judges the number of replies after it
 is merged.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
@@ -299,15 +300,21 @@ interface Meeting {
 		atS: number;
 		good?: string;
 	}[];
+	ashore?: { galaxy: number; system: number; stationId: string };
 }
 ```
 
-`lastAtS` is the time of the last conversation. What happened since then has not been
-spoken about. Three topics exist: `cargo-returned`, which names the good,
-`report-carried` and `tip-declined`. A contact may also hold `ashore`, the station
-where a passage that never reached their home ended. A survivor who was never asked
-about a passage becomes a contact at the first conversation, resting on the rescue
-itself.
+`lastAtS` is the time of the last conversation. Three topics exist: `cargo-returned`,
+`report-carried` and `tip-declined`. `good` names the commodity of `cargo-returned`,
+so the station can say what it got back. No other topic may have one.
+
+`ashore` is the station where a broken passage ended. Only a contact with a broken
+passage may hold it, and it must name a station that exists. A save from before #1578
+has none. Its survivor is listed under "You have met", without `Hail`.
+
+A survivor who declined the passage, was never asked, or landed at their own station
+is remembered like any other. They become a contact at the first conversation, resting
+on the rescue itself. An incident has one survivor and so one such contact.
 
 A row in the galaxy's list also says how the rescue ended (`rescued`) or how the last
 deal stands (`dealt`), because the incident that knew it is gone.
@@ -329,6 +336,8 @@ happen today: an incident is kept while a promise is outstanding or an introduct
 still bring a tip, so nobody in the list is owed anything. A ninth
 remark replaces the oldest `told`, then the oldest `refusal`, then the oldest
 `kindness`.
+
+Every rescued survivor counts against the 64 once their incident is let go.
 
 **T24. Saves.** An absent field reads as today's behaviour, and an empty list is not
 written, so the hash of an existing save does not change. This is how
@@ -355,14 +364,29 @@ an earlier meeting, a first meeting. The last thing that passed between them can
 also unlock topics.
 
 A broken or a running promise is mentioned every time. Thanks are given in the first
-conversation after the deed. A refused tip is mentioned once, after the thanks if both
+conversation after the deed. A deed counts as thanked for when `lastAtS` is later than
+the deed. In the galaxy's list a survivor holds `thanked` instead, because the time of
+the deed went with the incident. Both are saved, so thanks are not repeated after a
+reload. A refused tip is mentioned once, after the thanks if both
 are due, and not at all if a death has opened the tip again. A station that has two
 things to thank the pilot for names the later one.
 
+A merchant who has not heard of a breach speaks as if the promise were kept: they hold
+the pilot to it while it runs, and thank them for it afterwards.
+
+`Heard of any work?` is offered only while there is a tip to pass on, or while a
+survivor's introduction can still bring one. A merchant without a tip is not asked.
+
 People ashore are hailed from the Comms page, within radio range of the station they
-are at. A passenger can be hailed too, and has no distance. A person whose whereabouts
-nobody wrote down is listed without `Hail`. A survivor whose ship the pilot shot at
-refuses, in the freighter's words.
+are at. They never call the pilot. Out of range they are listed under "You have met",
+without `Hail`. A passenger can be hailed too, and has no distance. A person whose
+whereabouts nobody wrote down is listed without `Hail`.
+
+A survivor whose ship the pilot shot down refuses every hail, in the freighter's words,
+and never thanks or greets the pilot. The incident's `attack.byPilot` says so, and the
+galaxy's list keeps it as `attacked`. The game saves that mark only for the shot that
+destroys the ship. A freighter that the pilot hit and somebody else destroyed reads as
+not shot at, and so does every save from before #1451.
 
 ## 6. Who is heard first
 
@@ -769,12 +793,19 @@ The two docking answers are the lines that `src/comms.ts` already speaks.
 | The pilot returned its cargo | `{station} approach control. Thanks for returning our {good}. Go ahead.` |
 | The pilot carried in a report | `{station} approach control. Thanks for the report you carried in. Go ahead.` |
 
-These words are proposals and wait for the principal's yes:
+**Goodbyes, and the Comms page.** For #1578. Approved by the principal on 2026-12-31. A
+change to any of these words needs a new yes.
 
-- The survivor's goodbye: `Take care out there.`
-- The buyer's goodbye: `{station} {role} out.`
-- The Comms page, for each remark: `You returned their {good}.`,
-  `You carried in a distress report.` and `You turned down their tip.`
+| Moment | Line |
+| --- | --- |
+| A survivor ends the call | `Take care out there.` |
+| A buyer ends the call | `{station} {role} out.` |
+| The page, for returned cargo | `You returned their {good}.` |
+| The page, for a carried report | `You carried in a distress report.` |
+| The page, for a refused tip | `You turned down their tip.` |
+
+On the same day the principal approved that a survivor whose ship the pilot shot down
+refuses with `You shot at me. I'm not talking to you.`
 
 ## 12. Decisions for the principal
 

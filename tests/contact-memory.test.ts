@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { carrierKey } from "../src/carrier-key";
 import { CommsControl } from "../src/comms-control";
+import { peopleGroups } from "../src/comms-page";
 import {
+	HAIL_RANGE_KM,
 	type HailTarget,
 	PEOPLE_KEPT,
 	REMARKS_KEPT,
@@ -39,6 +41,7 @@ import {
 import {
 	BUYER_LINES,
 	PILOT_VOICES,
+	REMARK_LINES,
 	STATION_THANKS,
 	SURVIVOR_LINES,
 } from "../src/pilot-lines";
@@ -168,6 +171,21 @@ describe("the approved lines", () => {
 			),
 		).toEqual(approved("Station that owes the pilot thanks"));
 	});
+
+	test("the goodbyes and the page's remarks are the spec's as well", () => {
+		const at = spec.indexOf("**Goodbyes, and the Comms page.** For #1578");
+		expect(at).toBeGreaterThan(0);
+		const start = spec.indexOf("| Moment", at);
+		const table = spec.slice(start, spec.indexOf("\n\n", start));
+		const lines = [...table.matchAll(/`(.*?)`/g)].map(([, line]) => line);
+		expect(lines.sort()).toEqual(
+			[
+				PILOT_VOICES.survivor.goodbye,
+				PILOT_VOICES.buyer.goodbye.replace("{name} {does}", "{station} {role}"),
+				...Object.values(REMARK_LINES),
+			].sort(),
+		);
+	});
 });
 
 describe("a rescued survivor", () => {
@@ -268,15 +286,96 @@ describe("a rescued survivor", () => {
 		expect(rememberedHere(memories(s), here)).toEqual([]);
 	});
 
-	test("will not talk to the pilot who shot at their ship", () => {
-		const s = landed();
-		const [row] = s.world.galaxies[0].missingShipments;
+	const shot = (s: SaveEnvelope): SaveEnvelope => {
+		const next = structuredClone(s);
+		const [row] = next.world.galaxies[0].missingShipments;
 		row.attack = { byPilot: true } as typeof row.attack;
-		const person = met(s, SURVIVOR);
+		return next;
+	};
+	const REFUSAL = "You shot at me. I'm not talking to you.";
+	test.each<[string, () => SaveEnvelope]>([
+		["never asked", landed],
+		["who declined", () => act(landed(), "passage-decline")],
+		["brought home", broughtHome],
+		["landed at home", () => act(fresh(), "pod", home)],
+		["let down", letDown],
+		["aboard", taken],
+		["already talked to", () => talk(later(broughtHome()), SURVIVOR)],
+	])("%s, will not talk to the pilot who shot their ship down", (_, make) => {
+		const person = met(shot(make()), SURVIVOR);
 		expect(person.refuses).toBe(true);
-		expect(personVoice(person).refusals.attacked).toBe(
-			PILOT_VOICES.freighter.attacked,
+		expect(person.opening).toEqual([REFUSAL]);
+		expect(person.facts.own.home).toBeUndefined();
+		expect(person.facts.own.ashore).toBeUndefined();
+		expect(personVoice(person).refusals.attacked).toBe(REFUSAL);
+	});
+
+	test("shot down by the pilot, refuses on a hail and is not remembered as talked to", () => {
+		const s = shot(broughtHome());
+		const person = met(s, SURVIVOR);
+		const begun: string[] = [];
+		const radio = new CommsControl(
+			quietCommsHost({
+				reach: () => ({
+					crewed: true,
+					distanceKm: 0,
+					...personVoice(person),
+					attacked: person.refuses,
+					busy: null,
+				}),
+				facts: () => person.facts,
+				talkBegins: ({ id }) => begun.push(id),
+			}),
 		);
+		radio.step(0);
+		radio.pickOnPage(SURVIVOR, "hail");
+		expect(radio.saidWith(SURVIVOR)[0].lines.at(-1)!.text).toBe(REFUSAL);
+		expect(begun).toEqual([]);
+	});
+
+	test("can be hailed up to radio range, and stands on the page once", () => {
+		const s = broughtHome();
+		const person = met(s, SURVIVOR);
+		const m = memories(s);
+		const at = (distanceKm: number) => {
+			const radio = new CommsControl(
+				quietCommsHost({
+					reach: () => ({
+						crewed: true,
+						distanceKm,
+						...personVoice(person),
+						attacked: false,
+						busy: null,
+					}),
+				}),
+			);
+			radio.step(0);
+			const groups = peopleGroups({
+				calls: [],
+				near: rememberedHere(m, here).map(({ party }) => ({
+					party,
+					distanceKm,
+				})),
+				missed: [],
+				met: metPeople(rememberedIn(m, 0)),
+				talking: null,
+			});
+			return {
+				says: radio.pageRows(SURVIVOR).map(({ say }) => say),
+				groups: groups.map(({ title, rows }) => [
+					title,
+					rows.map(({ party }) => party.id),
+				]),
+			};
+		};
+		expect(at(HAIL_RANGE_KM)).toEqual({
+			says: ["Hail"],
+			groups: [["In range", [SURVIVOR]]],
+		});
+		expect(at(HAIL_RANGE_KM + 1)).toEqual({
+			says: [],
+			groups: [["You have met", [SURVIVOR]]],
+		});
 	});
 
 	test("is reached only in the system they are in, and a passenger anywhere", () => {
@@ -849,6 +948,72 @@ describe("an incident the galaxy lets go", () => {
 		});
 	});
 
+	test("after many rescues stays inside the limits", () => {
+		const { env, world } = after(broughtHome());
+		const [row, newer] = env.missingShipments;
+		const rescues = PEOPLE_KEPT + 3;
+		let knownPeople: KnownPerson[] | undefined;
+		for (let n = 1; n <= rescues; n++) {
+			const each = structuredClone(row);
+			each.binding.voyage += n;
+			each.memory!.contacts[0].lastAtS = world.gameTime - rescues + n;
+			({ knownPeople } = settledIncidents(
+				47,
+				{ ...env, missingShipments: [each, newer], knownPeople },
+				world.gameTime,
+			));
+		}
+		const voyages = knownPeople!.map(({ id }) =>
+			Number(/:(\d+)\//.exec(id)![1]),
+		);
+		expect(voyages).toHaveLength(PEOPLE_KEPT);
+		expect(Math.min(...voyages)).toBe(binding.voyage + 4);
+		world.galaxies[0] = { ...world.galaxies[0], knownPeople };
+		expect(
+			parseWorld(serializeWorld(world)).galaxies[0].knownPeople,
+		).toHaveLength(PEOPLE_KEPT);
+	});
+
+	test.each<[string, () => SaveEnvelope]>([
+		["never asked", landed],
+		["who declined", () => act(landed(), "passage-decline")],
+		["brought home", broughtHome],
+		["let down", letDown],
+	])(
+		"a survivor %s, from a save before this list, is one person",
+		(_, make) => {
+			const old = make();
+			for (const c of old.world.galaxies[0].missingShipments[0].memory
+				?.contacts ?? [])
+				delete c.ashore;
+			const text = JSON.stringify(serializeSave(old));
+			expect(text).not.toMatch(/"(ashore|lastAtS|remarks|knownPeople)"/);
+			const loaded = parseSave(JSON.parse(text));
+			expect(JSON.stringify(serializeSave(loaded))).toBe(text);
+			const talked = talk(later(talk(later(loaded), SURVIVOR)), SURVIVOR);
+			const { contacts } = talked.world.galaxies[0].missingShipments[0].memory!;
+			expect(contacts.map(({ name }) => name)).toEqual(["Freighter survivor"]);
+			met(talked, SURVIVOR);
+			if (_ !== "never asked") met(moved(talked), SURVIVOR);
+		},
+	);
+
+	test("shot down by the pilot, still refuses from the list and after a reload", () => {
+		const { env, world } = after(broughtHome());
+		const [row] = env.missingShipments;
+		row.attack = { byPilot: true } as typeof row.attack;
+		const { knownPeople } = settledIncidents(47, env, world.gameTime);
+		world.galaxies[0] = { ...env, missingShipments: [], knownPeople };
+		const s = {
+			...broughtHome(),
+			world: parseWorld(serializeWorld(world)),
+		};
+		expect(met(s, SURVIVOR)).toMatchObject({
+			refuses: true,
+			opening: ["You shot at me. I'm not talking to you."],
+		});
+	});
+
 	test("hands on what they last said and refused, and nobody still in a pod", () => {
 		const s = talk(later(broughtHome()), SURVIVOR);
 		const refusal = remarkOf("tip-declined", s.world.gameTime);
@@ -1256,12 +1421,24 @@ describe("the save", () => {
 			"out of its time",
 		],
 		["with remarks as a record", { remarks: {} }, "not a list"],
+		["talked to as text", { lastAtS: "500" }, "last conversation is out"],
+		["talked to as a list", { lastAtS: [now] }, "last conversation is out"],
+		["with remarks as null", { remarks: null }, "not a list"],
+		["ashore as text", { ashore: "x" }, "a place is not a record"],
+		["ashore as a number", { ashore: 4 }, "a place is not a record"],
+		["ashore as a list", { ashore: [place] }, "a place is not a record"],
+		["ashore as null", { ashore: null }, "a place is not a record"],
+		["ashore beyond", { ashore: { ...place, galaxy: 8 } }, "no station"],
+		["ashore before", { ashore: { ...place, system: -1 } }, "no station"],
+		["ashore as names", { ashore: { ...place, system: "2" } }, "no station"],
+		["ashore with a time", { ashore: { ...place, atS: 1 } }, "no station"],
 		["ashore nowhere", { ashore: { ...place, stationId: "x" } }, "no station"],
 		["resting on no fact", { fact: "nothing" }, "inconsistent record"],
 		["with an unknown field", { mood: 1 }, "inconsistent record"],
 		["without a name", { name: "", ashore: undefined }, "inconsistent record"],
 		["met before the fact", { atS: 1 }, "inconsistent record"],
 		["met later", { atS: future }, "inconsistent record"],
+		["met as text", { atS: "430" }, "inconsistent record"],
 	])("refuses a contact %s", (_, over, fault) => {
 		expect(contact({})).not.toThrow();
 		expect(contact(over)).toThrow(fault);

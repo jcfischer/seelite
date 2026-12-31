@@ -146,6 +146,8 @@ function metFrom(
 	const rescued = row.rescue && c.name === row.items.pod.name;
 	return rescued ? stoppedAtS(row) : undefined;
 }
+const between = (v: unknown, from: number | undefined, to: number) =>
+	typeof v === "number" && v >= from! && v <= to;
 function checkContact(
 	raw: unknown,
 	row: MissingShipmentRow,
@@ -164,8 +166,8 @@ function checkContact(
 		throw new Error(`incident memory: ${c.name}: ${fault}`);
 	};
 	const from = metFrom(c as IncidentContact, row, facts);
-	if (!named(c.name) || !(c.atS >= from! && c.atS <= now)) fail();
-	if (c.lastAtS !== undefined && !(c.lastAtS >= c.atS && c.lastAtS <= now))
+	if (!named(c.name) || !between(c.atS, from, now)) fail();
+	if (c.lastAtS !== undefined && !between(c.lastAtS, c.atS, now))
 		refuse("the last conversation is out of its time");
 	if (c.remarks !== undefined) parseRemarks(c.remarks, [c.atS, now], refuse);
 	if (c.ashore === undefined) return;

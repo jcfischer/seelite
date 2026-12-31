@@ -32,6 +32,7 @@ import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
 	BUYER_LINES,
 	PAGE_WORDS,
+	PILOT_VOICES,
 	STATION_DOES,
 	STATION_THANKS,
 	SURVIVOR_LINES,
@@ -119,6 +120,7 @@ function survivorOpening(
 	tipDropped: boolean,
 ): readonly [string, ...string[]] {
 	const say = (line: string) => filled(line, words);
+	if (how === "attacked") return [PILOT_VOICES.survivor.attacked];
 	if (how === "aboard") return [say(SURVIVOR_LINES.promised)];
 	if (how === "broken") return [say(SURVIVOR_LINES.broken)];
 	const declined =
