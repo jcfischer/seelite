@@ -494,6 +494,16 @@ import { CommsControl, shipOfParty } from "./comms-control";
 import { CommsPage, type NearPerson } from "./comms-page";
 import { metPeople } from "./people-met";
 import {
+	type Memories,
+	personVoice,
+	type Remembered,
+	rememberedHere,
+	rememberedIn,
+	rememberTalk,
+	stationsMet,
+	stationVoice,
+} from "./people-talk";
+import {
 	noticeLine,
 	type RadioReading,
 	type TalkControls,
@@ -14106,6 +14116,7 @@ class Game {
 		answerDemand: (reply) => this.answerDemand(reply),
 		offerAid: () => this.aidOffered(),
 		hearReport: (party, report) => this.hearReport(party, report),
+		talkBegins: ({ id }) => this.talkBegins(id),
 		shipSays: (text) => {
 			if (this.dock.phase !== "docked") return;
 			this.stationConsoleMessage = text;
@@ -14119,13 +14130,14 @@ class Game {
 
 	private readonly commsPage = new CommsPage(this.comms, {
 		near: () => this.peopleNear(),
-		met: () =>
-			metPeople(
-				this.commerceWorld.galaxies[this.world.system.record.galaxy]
-					.missingShipments,
-				({ key, instance }) =>
-					carrierName(this.trafficHomeRecord({ key }).seed, key, instance),
-			),
+		met: () => {
+			const { galaxy } = this.world.system.record;
+			const memories = this.memories();
+			return metPeople([
+				...rememberedIn(memories, galaxy),
+				...stationsMet(memories, galaxy),
+			]);
+		},
 		target: () => {
 			const target = this.hailTarget(this.targetId);
 			return target?.crewed ? target.speaker.party.id : null;
@@ -14135,7 +14147,7 @@ class Game {
 
 	private peopleNear(): NearPerson[] {
 		const stopped = this.stoppedFreighter();
-		return [
+		const ships = [
 			...this.world.system.contents.stations.map(({ id }) => id),
 			...this.trafficContacts.keys(),
 			...(this.raiderListed ? [this.raiderContact.id] : []),
@@ -14147,11 +14159,70 @@ class Game {
 				? [{ party: at.speaker.party, distanceKm: at.distanceKm }]
 				: [];
 		});
+		const people = rememberedHere(this.memories(), this.placeInGalaxy()).map(
+			(person) => ({
+				party: person.party,
+				distanceKm: this.kmToPerson(person),
+				aboard: person.place === "aboard",
+			}),
+		);
+		return [...ships, ...people];
+	}
+
+	private placeInGalaxy() {
+		const { galaxy, index: system } = this.world.system.record;
+		return { galaxy, system };
+	}
+
+	private memories(): Memories {
+		return {
+			world: this.commerceWorld,
+			requests: this.requests,
+			now: this.world.gameTime,
+			shipName: ({ galaxy, key, instance }) =>
+				carrierName(
+					trafficIdentityRecord(generateGalaxy(this.world.seed, galaxy), key)
+						.seed,
+					key,
+					instance,
+				),
+		};
+	}
+
+	private personHere(partyId: string): Remembered | undefined {
+		return partyId.includes("/") && !partyId.includes("#")
+			? rememberedHere(this.memories(), this.placeInGalaxy()).find(
+					({ party }) => party.id === partyId,
+				)
+			: undefined;
+	}
+
+	private kmToPerson({ place }: Remembered): number {
+		if (place === "aboard" || !place) return 0;
+		const { pos } = this.bodyFor(place.stationId)!;
+		return length(sub(pos, this.world.ship.pos));
+	}
+
+	private talkBegins(partyId: string): void {
+		const { galaxy } = this.world.system.record;
+		const { gameTime } = this.world;
+		this.adoptWorld(
+			rememberTalk(this.commerceWorld, galaxy, partyId, gameTime),
+		);
 	}
 
 	private reachParty(
 		partyId: string,
 	): Extract<HailTarget, { crewed: true }> | null {
+		const person = this.personHere(partyId);
+		if (person)
+			return {
+				crewed: true,
+				distanceKm: this.kmToPerson(person),
+				...personVoice(person),
+				attacked: person.refuses,
+				busy: null,
+			};
 		const target = this.hailTarget(this.contactOfParty(partyId));
 		return target?.crewed && target.speaker.party.id === partyId
 			? target
@@ -14241,7 +14312,11 @@ class Game {
 		if (body.kind === "station")
 			return {
 				...at,
-				...voiced("station", this.stationParty(id)),
+				...stationVoice(
+					this.commerceWorld,
+					this.world.system.record.galaxy,
+					this.stationParty(id),
+				),
 				attacked: false,
 			};
 		const ship = { id, type: "ship" as const, name: body.name };
@@ -14339,6 +14414,8 @@ class Game {
 	private talkFacts(party: Party): SpeakerFacts {
 		if (this.raiderAsks()?.slot.key === party.id)
 			return demandFacts(demandedLot(this.commander.cargo));
+		const person = this.personHere(party.id);
+		if (person) return person.facts;
 		const { record } = this.world.system;
 		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		const moment = {
@@ -14444,6 +14521,14 @@ class Game {
 
 	private commsPresence(partyId: string): Presence {
 		if (isDistressCall(partyId)) return this.callerPresence(partyId);
+		const person = this.personHere(partyId);
+		if (person)
+			return {
+				distanceKm: this.kmToPerson(person),
+				onScanner: true,
+				firedOn: person.refuses,
+				aboard: person.place === "aboard",
+			};
 		const contactId = this.contactOfParty(partyId);
 		if (contactId === null) return "destroyed";
 		const seen = this.reachParty(partyId);

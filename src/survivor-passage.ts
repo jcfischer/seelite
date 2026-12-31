@@ -179,10 +179,9 @@ export function passageTaken(
 				...memory.facts,
 				fact("passage-request", `asked for passage home to ${home}`),
 			],
-			contacts: [
-				...memory.contacts,
-				{ name, fact: "passage-request", atS: at },
-			],
+			contacts: memory.contacts.some((c) => c.name === name)
+				? memory.contacts
+				: [...memory.contacts, { name, fact: "passage-request", atS: at }],
 			promises: [
 				...memory.promises,
 				{
@@ -205,7 +204,21 @@ export function passageTaken(
 				),
 			],
 		}),
-		"passage-end": () => ({ promises: promised("broken") }),
+		"passage-end": () => ({
+			promises: promised("broken"),
+			contacts: memory.contacts.map((c) =>
+				c.name === name
+					? {
+							...c,
+							ashore: {
+								galaxy: port.galaxy,
+								system: port.system,
+								stationId: port.stationId,
+							},
+						}
+					: c,
+			),
+		}),
 		"passage-arrive": () => ({
 			facts: [
 				...memory.facts,

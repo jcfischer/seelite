@@ -4,15 +4,15 @@ Status: approved by the principal on 2026-12-24. §9 was amended the same day (#
 The lines that #1575 ships were approved on 2026-12-25 for the first iteration: every
 opening, goodbye and refusal, the ship's own lines, the words of the screen and the
 changelog sentence. The lines of ordinary pilots, stations and raiders in §11 were
-approved on 2026-12-30 for #1577. The two lines of the rescued survivor (#1578) are
-not approved yet. The principal flies #1575 and judges the number of replies after it
+approved on 2026-12-30 for #1577, and the lines of the people who remember the pilot for
+#1578. The principal flies #1575 and judges the number of replies after it
 is merged.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
 
 This spec says how a pilot talks to people: how a conversation starts and ends,
 what can be said, who remembers it, and where it is shown. Nodes #1574 to #1578
-build it, and #1574 to #1576 have. Sentences about today's game cite the file
+build it, and all five have. Sentences about today's game cite the file
 that shows it.
 
 The principal settled these points on 2026-12-23
@@ -288,14 +288,29 @@ A person who is in an incident is never also in the list. The parser refuses a
 save in which they are. If #1438 drops a settled incident, its contact row *moves*
 to the list with the incident id as its identity.
 
-**T21. What is added to a row.** Both fields are optional:
+**T21. What is added to a row.** Both fields are optional on an incident's contact:
 
 ```ts
 interface Meeting {
 	lastAtS: number;
-	remarks: { topic: string; kind: "kindness" | "refusal" | "told"; atS: number }[];
+	remarks: {
+		topic: string;
+		kind: "kindness" | "refusal" | "told";
+		atS: number;
+		good?: string;
+	}[];
 }
 ```
+
+`lastAtS` is the time of the last conversation. What happened since then has not been
+spoken about. Three topics exist: `cargo-returned`, which names the good,
+`report-carried` and `tip-declined`. A contact may also hold `ashore`, the station
+where a passage that never reached their home ended. A survivor who was never asked
+about a passage becomes a contact at the first conversation, resting on the rescue
+itself.
+
+A row in the galaxy's list also says how the rescue ended (`rescued`) or how the last
+deal stands (`dealt`), because the incident that knew it is gone.
 
 A remark names the authored topic, and never stores its text. A promise is not a
 remark. It stays an `IncidentPromise`, and Comms reads its status there. This spec
@@ -309,7 +324,9 @@ incident limits stay as they are. When the list is full, the station that was me
 longest ago goes first. After the stations, the person met longest ago goes, if
 all their promises are settled and any introduction has been used. A person with an
 outstanding promise or an unused introduction is never dropped. If nobody can be
-dropped, the new person is not saved, and the conversation still works. A ninth
+dropped, the new person is not saved, and the conversation still works. That cannot
+happen today: an incident is kept while a promise is outstanding or an introduction can
+still bring a tip, so nobody in the list is owed anything. A ninth
 remark replaces the oldest `told`, then the oldest `refusal`, then the oldest
 `kindness`.
 
@@ -336,6 +353,16 @@ conversation never lowers trust.
 a broken promise they know about, an outstanding promise, a kindness, a refusal,
 an earlier meeting, a first meeting. The last thing that passed between them can
 also unlock topics.
+
+A broken or a running promise is mentioned every time. Thanks are given in the first
+conversation after the deed. A refused tip is mentioned once, after the thanks if both
+are due, and not at all if a death has opened the tip again. A station that has two
+things to thank the pilot for names the later one.
+
+People ashore are hailed from the Comms page, within radio range of the station they
+are at. A passenger can be hailed too, and has no distance. A person whose whereabouts
+nobody wrote down is listed without `Hail`. A survivor whose ship the pilot shot at
+refuses, in the freighter's words.
 
 ## 6. Who is heard first
 
@@ -708,7 +735,46 @@ The two docking answers are the lines that `src/comms.ts` already speaks.
 | Moment | Line |
 | --- | --- |
 | Brought home | `It's you. You brought me home from the {ship}. I haven't forgotten.` |
-| Passage declined | `You got me out of the {ship}. I'm safe here, and that's your doing.` |
+| Passage declined, or never asked | `You got me out of the {ship}. I'm safe here, and that's your doing.` |
+| Promised, not home yet | `I'm still counting on you to get me to {home}.` |
+| Promise broken | `You got me out of the {ship}, but you never took me home as you promised.` |
+| The pilot declined their tip | `You turned down my tip. No hard feelings.` |
+| Later meetings | `Hello again. It's good to hear from you.` |
+| The pilot asks | `How are you?` |
+| At home | `Better. I'm glad to be home.` |
+| Safe ashore | `I'm all right here. It's quiet.` |
+| The pilot asks | `Heard of any work?` |
+| Has a tip (#1456) | `{source} was short of {good}, {age} ago. I thought of you.` |
+| Has none yet | `Nothing yet. I'll tell you when I do.` |
+
+**Buyer of a flight recording.** For #1578. A merchant, unless a row says otherwise.
+
+| Moment | Line |
+| --- | --- |
+| The exclusive sale still binds | `The recording is mine alone for another {time}. I'm holding you to that.` |
+| Has learned of the breach | `That recording was meant for me alone, and now the {buyer} has it too.` |
+| Said straight after it | `You'll get no tips from me for a while.` |
+| The penalty is over | `I haven't forgotten about that recording, but we can do business again.` |
+| Promise kept, or the breach is not known | `As far as I know, you kept that recording between us. Thank you.` |
+| Ordinary sale | `You sold me a flight recording. What can I do for you?` |
+| Shared for nothing | `You gave me that recording for nothing. Thank you.` |
+| The pilot asks | `Heard of any work?` |
+| Has a tip (#1456) | `{source} had courier work, {age} ago. You might ask there.` |
+| The authority, sold or shared | `Your flight recording is on file. Thank you for bringing it in.` |
+
+**Station that owes the pilot thanks.** For #1578, in place of the ordinary opening.
+
+| Moment | Line |
+| --- | --- |
+| The pilot returned its cargo | `{station} approach control. Thanks for returning our {good}. Go ahead.` |
+| The pilot carried in a report | `{station} approach control. Thanks for the report you carried in. Go ahead.` |
+
+These words are proposals and wait for the principal's yes:
+
+- The survivor's goodbye: `Take care out there.`
+- The buyer's goodbye: `{station} {role} out.`
+- The Comms page, for each remark: `You returned their {good}.`,
+  `You carried in a distress report.` and `You turned down their tip.`
 
 ## 12. Decisions for the principal
 

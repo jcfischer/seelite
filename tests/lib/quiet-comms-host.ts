@@ -17,6 +17,7 @@ export const quietCommsHost = (over: Partial<CommsHost> = {}): CommsHost => ({
 	offerAid: () => "",
 	answerDemand: () => "",
 	hearReport: () => {},
+	talkBegins: () => {},
 	shipSays: () => {},
 	tone: () => {},
 	...over,

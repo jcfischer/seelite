@@ -11,6 +11,7 @@ export const HOLDINGS_ONLY = Object.freeze({
 	"missing-shipment-handoff": ["shipmentHandedOver"],
 	"missing-shipment-state": ["restoreMissingShipmentCustody"],
 	"missing-shipment-wreck": ["identifyShipmentWreck"],
+	"people-talk": ["rememberDeclinedTip"],
 	"raider-cash": ["awardRaiderKill", "bankRaiderCash"],
 	"survivor-passage": ["endOpenPassages"],
 	"world-state": [

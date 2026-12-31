@@ -1,4 +1,6 @@
 import { lostAtS, stoppedAtS } from "./incident-attack";
+import { type Place, parsePlace } from "./known-people";
+import { parseRemarks, type Remark } from "./meeting";
 import {
 	findShipment,
 	memoryIncidentId,
@@ -42,12 +44,23 @@ export interface PromiseBreach {
 	via?: { system: number; stationId: string; atS: number };
 	heardAtS?: number;
 }
+const RESCUE = "rescue";
+/** Somebody met through an incident. `lastAtS` is the last conversation, and
+ *  `ashore` is where a passage that never reached their home ended. */
+export interface IncidentContact {
+	name: string;
+	fact: string;
+	atS: number;
+	lastAtS?: number;
+	remarks?: Remark[];
+	ashore?: Place;
+}
 export interface IncidentMemory {
 	incidentId: string;
 	facts: IncidentFact[];
 	recordingCr?: number;
 	copies: string[];
-	contacts: { name: string; fact: string; atS: number }[];
+	contacts: IncidentContact[];
 	promises: IncidentPromise[];
 	receipts: {
 		fact: string;
@@ -113,6 +126,58 @@ const keptPromises = (previous: IncidentPromise[], next: IncidentPromise[]) =>
 				keptBreach(p, n),
 		),
 	);
+const keptContacts = (previous: IncidentContact[], next: IncidentContact[]) =>
+	previous.every((p) =>
+		next.some(
+			(n) =>
+				n.name === p.name &&
+				n.fact === p.fact &&
+				n.atS === p.atS &&
+				(p.lastAtS === undefined || n.lastAtS! >= p.lastAtS) &&
+				(!p.ashore || kept([p.ashore], [n.ashore])),
+		),
+	);
+function metFrom(
+	c: IncidentContact,
+	row: MissingShipmentRow,
+	facts: IncidentFact[],
+): number | undefined {
+	if (c.fact !== RESCUE) return facts.find((f) => f.id === c.fact)?.atS;
+	const rescued = row.rescue && c.name === row.items.pod.name;
+	return rescued ? stoppedAtS(row) : undefined;
+}
+function checkContact(
+	raw: unknown,
+	row: MissingShipmentRow,
+	{ facts, promises }: Pick<IncidentMemory, "facts" | "promises">,
+	{ seed, now }: { seed: number; now: number },
+) {
+	const c = object(raw, [
+		"name",
+		"fact",
+		"atS",
+		"lastAtS",
+		"remarks",
+		"ashore",
+	]);
+	const refuse = (fault: string): never => {
+		throw new Error(`incident memory: ${c.name}: ${fault}`);
+	};
+	const from = metFrom(c as IncidentContact, row, facts);
+	if (!named(c.name) || !(c.atS >= from! && c.atS <= now)) fail();
+	if (c.lastAtS !== undefined && !(c.lastAtS >= c.atS && c.lastAtS <= now))
+		refuse("the last conversation is out of its time");
+	if (c.remarks !== undefined) parseRemarks(c.remarks, [c.atS, now], refuse);
+	if (c.ashore === undefined) return;
+	parsePlace(c.ashore, seed, refuse);
+	if (
+		!promises.some(
+			(p) =>
+				p.kind === "passage" && p.subject === c.name && p.status === "broken",
+		)
+	)
+		refuse("went ashore without a broken passage");
+}
 function checkBreach(
 	p: IncidentPromise,
 	receipts: IncidentMemory["receipts"],
@@ -149,6 +214,7 @@ export function parseIncidentMemory(
 	raw: unknown,
 	row: MissingShipmentRow,
 	now: number,
+	seed: number,
 ): IncidentMemory | undefined {
 	if (raw === undefined) return undefined;
 	const m = object(raw, [
@@ -193,13 +259,10 @@ export function parseIncidentMemory(
 	unique(copies);
 	if (!copies.every((id) => named(id) && fact(id))) fail();
 	const contacts = rows(m.contacts);
-	for (const rawContact of contacts) {
-		const c = object(rawContact, ["name", "fact", "atS"]);
-		const f = fact(c.fact);
-		if (!named(c.name) || !f || !time(c.atS) || c.atS < f.atS) fail();
-	}
-	unique(contacts.map((c) => c.name));
 	const promises = rows(m.promises);
+	for (const contact of contacts)
+		checkContact(contact, row, { facts, promises }, { seed, now });
+	unique(contacts.map((c) => c.name));
 	for (const rawPromise of promises) {
 		const p = object(rawPromise, [
 			"id",
@@ -284,6 +347,7 @@ export function rememberIncident(
 		{ ...memory, incidentId },
 		row,
 		world.gameTime,
+		world.seed,
 	)!;
 	const previous = row.memory;
 	if (
@@ -291,12 +355,41 @@ export function rememberIncident(
 		((previous.recordingCr !== undefined &&
 			parsed.recordingCr !== previous.recordingCr) ||
 			!kept(previous.facts, parsed.facts) ||
-			!kept(previous.contacts, parsed.contacts) ||
+			!keptContacts(previous.contacts, parsed.contacts) ||
 			!kept(previous.receipts, parsed.receipts) ||
 			!keptPromises(previous.promises, parsed.promises))
 	)
 		return fail();
 	return withShipment(world, galaxy, { ...row, memory: parsed });
+}
+/** `world` with `met` added to what an incident's survivor remembers. Somebody
+ *  who was rescued and never became a contact becomes one now. */
+export function rememberContact(
+	world: WorldState,
+	galaxy: number,
+	row: MissingShipmentRow,
+	met: Pick<IncidentContact, "lastAtS" | "remarks">,
+): WorldState {
+	const memory = row.memory ?? {
+		facts: [],
+		copies: [],
+		contacts: [],
+		promises: [],
+		receipts: [],
+	};
+	const { name } = row.items.pod;
+	const known = memory.contacts.find((c) => c.name === name) ?? {
+		name,
+		fact: RESCUE,
+		atS: world.gameTime,
+	};
+	return rememberIncident(world, galaxy, memoryIncidentId(row), {
+		...memory,
+		contacts: [
+			...memory.contacts.filter((c) => c !== known),
+			{ ...known, ...met },
+		],
+	});
 }
 export function transferIncidentCopy(
 	world: WorldState,

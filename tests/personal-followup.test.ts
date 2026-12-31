@@ -335,12 +335,21 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(Object.keys(g.holdings.requests.arcsById)).toEqual([CAPTAIN]);
 	});
 
-	test("declining leaves the rescue as it was and is not offered again", () => {
+	test("declining is remembered by the captain, changes nothing else, and is not offered again", () => {
 		let g = rescued();
-		const memory = memoryOf(g);
+		const { contacts, ...memory } = memoryOf(g)!;
 		g = press(g, home, "drop-arc", CAPTAIN);
 		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
-		expect(memoryOf(g)).toEqual(memory);
+		const after = memoryOf(g)!;
+		expect({ ...after, contacts }).toEqual({ ...memory, contacts });
+		expect(after.contacts).toEqual([
+			{
+				...contacts[0],
+				remarks: [
+					{ topic: "tip-declined", kind: "refusal", atS: g.world.gameTime },
+				],
+			},
+		]);
 		g = dockAt(reload(g), home);
 		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
 		expect(

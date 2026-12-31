@@ -36,6 +36,12 @@ import {
 import { advanceTo, identifyMissingShipment } from "../src/world-state";
 import { incident, incidentIdOf } from "./helpers/shipment-incident";
 
+const parsed = (
+	raw: unknown,
+	row: Parameters<typeof parseIncidentMemory>[1],
+	now: number,
+) => parseIncidentMemory(raw, row, now, 47);
+
 const { reserved, binding, record } = incident(47, 2);
 const port = {
 	galaxy: 0,
@@ -323,8 +329,7 @@ test("only the originally dated observation and a positive market quote reload",
 	const s = press(aboard(), "recording-copy");
 	const r = row(s),
 		m = r.memory!;
-	const parse = (data: unknown) =>
-		parseIncidentMemory(data, r, s.world.gameTime);
+	const parse = (data: unknown) => parsed(data, r, s.world.gameTime);
 	for (const recordingCr of ["1", 0, 0.05, -1, Infinity])
 		expect(() => parse({ ...m, recordingCr })).toThrow("incident memory");
 	for (const field of [
@@ -382,7 +387,7 @@ test("old memory, unrelated copies and different observations stay independent",
 		promises: [],
 	};
 	expect(recordingLines(r)).toEqual([]);
-	expect(parseIncidentMemory(r.memory, r, s.world.gameTime)).toEqual(r.memory);
+	expect(parsed(r.memory, r, s.world.gameTime)).toEqual(r.memory);
 	expect(recordingOffer(r, "recording-destroy", s.world.gameTime)).toBeNull();
 	const copy = reload(press(s, "recording-copy"));
 	const m = row(copy).memory!;

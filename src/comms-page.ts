@@ -19,6 +19,7 @@ export type CommsView = (typeof COMMS_VIEWS)[number];
 export interface NearPerson {
 	readonly party: Party;
 	readonly distanceKm: number;
+	readonly aboard?: boolean;
 }
 
 /** One person's row in the list. */
@@ -87,9 +88,9 @@ export function peopleGroups(people: People): readonly PeopleGroup[] {
 						distanceKm <= HAIL_RANGE_KM || party.id === talking?.id,
 				)
 				.sort(stationsThenNearest)
-				.map(({ party, distanceKm }) => ({
+				.map(({ party, distanceKm, aboard }) => ({
 					party,
-					distance: distanceKm,
+					distance: aboard ? null : distanceKm,
 					waitS: null,
 					missed: missedIds.has(personOf(party.id)),
 				})),

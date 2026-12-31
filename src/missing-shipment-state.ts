@@ -602,12 +602,12 @@ export function parseMissingShipment(
 	}
 	if (r.attack !== undefined) parseAttack(seed, r, now, validateOnce);
 	if (r.phase === "freed") {
-		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 		return structuredClone(r) as MissingShipmentRow;
 	}
 	if (r.cause === "failure") {
 		parseAdrift(seed, r, b.lossAtS, now);
-		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 		return structuredClone(r) as MissingShipmentRow;
 	}
 	const expiredAtS = parseTimeline(
@@ -626,7 +626,7 @@ export function parseMissingShipment(
 		(done && !afterLoss(r.resolvedAtS))
 	)
 		return fail();
-	parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+	parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 	if (r.rescue?.unanswered && passageAnswered(r as MissingShipmentRow))
 		return fail();
 	return structuredClone(r) as MissingShipmentRow;

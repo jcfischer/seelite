@@ -61,6 +61,7 @@ let said: string[];
 let tones: number;
 let asked: string[];
 let heardReports: string[][];
+let begun: string[] = [];
 let reports: SpeakerFacts["reports"];
 let own: SpeakerFacts["own"];
 let radio: CommsControl;
@@ -85,6 +86,7 @@ const host: CommsHost = {
 		return "TEST last word";
 	},
 	hearReport: (party, report) => heardReports.push([party.id, report.id]),
+	talkBegins: ({ id }) => begun.push(id),
 	offerAid: (id) => {
 		asked.push(`aid ${id}`);
 		return "Thank you.";
@@ -130,6 +132,7 @@ beforeEach(() => {
 	tones = 0;
 	asked = [];
 	heardReports = [];
+	begun = [];
 	reports = [];
 	radio = new CommsControl(host);
 	radio.step(0);
