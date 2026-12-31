@@ -193,6 +193,22 @@ describe("the docking computer flies round the station (node #1753)", () => {
 		},
 	);
 
+	test("shipyard/b: an explorer closing too late beside the roof bridges is refused without a hit", () => {
+		const port = PORTS.find(({ name }) => name === "shipyard/b");
+		if (!port) throw new Error("no shipyard/b");
+		const way = direction(79, 120);
+		const run = fly(port, "explorer", 0, {
+			from: scale(way, 1.4),
+			vel: scale(way, -0.5),
+			axisSwingRadPerS: 0,
+		});
+		expect({
+			docked: run.docked,
+			refused: run.refused,
+			impacts: run.impacts.length,
+		}).toEqual({ docked: false, refused: "no-route", impacts: 0 });
+	});
+
 	test("an exit with no room to spare is given up when the frame rate shifts it", () => {
 		const port = PORTS.find(({ name }) => name === "refinery/d");
 		if (!port) throw new Error("no refinery/d");

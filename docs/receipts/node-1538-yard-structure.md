@@ -24,6 +24,14 @@ Gap tests now cover continuous 16 m radius tubes along explicit polylines agains
 
 The earlier isolated points did not establish continuous passages. In particular, the front Foundry crossing at y = 390, z = 160 meets existing fittings near x = ±220 and ±260 between the old samples. The revised front route uses y = 420; a negative check retains the obstruction at (260, 390, 160). Geometry and collision tolerances were not changed to clear the test.
 
+### Effect on the docking computer
+
+The solid roof bridges cost the docking computer one start. An Explorer engaged at `direction(79, 120)`, 1.4 km from the Foundry and closing at 0.5 km/s, docked before this change. It is now refused with `no-route` after one second, about 430 m clear of the station, because it can neither brake nor turn past the bridges in time. The pilot has the controls back from there; the flight after the refusal is not simulated.
+
+`tests/computer-avoidance.test.ts` used that start as its Foundry case for coasting past the parts. The case now starts at 1.5 km, where the ship docks. A separate test holds the 1.4 km start to a refusal with no impact.
+
+In a sweep of 480 coasting starts per yard (120 directions, 1.4 and 2.5 km, 0.3 and 0.5 km/s), main refuses 5 at the Foundry and 2 at the Slipway. This change refuses 6 and 2, with no impact at either. The computer and its tolerances are unchanged. The principal accepted the added refusal on 2026-12-31.
+
 ## Asset preflight
 
 Both source GLBs remain unchanged and decode through the production loader in geometry tests. They measure 8,242,988 bytes for Foundry and 5,416,520 bytes for Slipway. `npm run build` checks every emitted file against the existing 25 MiB deployment limit. The additive geometry is ordinary batched boxes; it introduces no compression or quantization step. Shared geometry and material ownership follows the existing builder, including per-station finish copies and repeated construction/disposal.
