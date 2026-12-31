@@ -31,6 +31,19 @@ export function refineryOutputReport() {
 			good,
 			units,
 		}).world;
+	function drawMixedBatch(world: WorldState) {
+		let ready = world;
+		for (const [good, left] of Object.entries({
+			"Metallic ore POOR": 1,
+			"Metallic ore STD": 2,
+			"Metallic ore RICH": 2,
+		})) {
+			const used = observe(ready)[good].stock - left;
+			if (used < 1) throw Error("insufficient ore for refinery sample");
+			ready = market(ready, good, -used);
+		}
+		return ready;
+	}
 	const begin = dispatchFreight(f.before, f.galaxy, policy, [f.voyage]).world;
 	const lost = loseFreight(advanceTo(begin, begin.gameTime + 1), 0, f.voyage, {
 		causeKind: "weapons",
@@ -66,25 +79,20 @@ export function refineryOutputReport() {
 		{ route: delivery.route, instance: 0 },
 	]);
 	const control = advanceTo(shortage, due + period - 1);
-	let ready = advanceTo(received, control.gameTime);
-	for (const [good, left] of Object.entries({
-		"Metallic ore POOR": 1,
-		"Metallic ore STD": 2,
-		"Metallic ore RICH": 2,
-	})) {
-		const used = observe(ready)[good].stock - left;
-		if (used < 1) throw Error("insufficient ore for refinery sample");
-		ready = market(ready, good, -used);
-	}
+	const ready = drawMixedBatch(advanceTo(received, control.gameTime));
 	const supplied = until(ready, due + period);
 	const saved = parseWorld(serializeWorld(supplied));
+	const before = observe(ready);
+	const after = observe(saved);
+	const stockedAlloysT = after.Alloys.stock - before.Alloys.stock;
+	const withoutResupply = observe(control).Machinery.stock;
 	if (
 		runs.length !== 2 ||
 		!runs[0].backgroundG ||
 		runs[1].backgroundG ||
-		observe(control).Machinery.stock ||
-		observe(ready).Machinery.stock - observe(saved).Machinery.stock !== 1 ||
-		observe(saved).Alloys.stock - observe(ready).Alloys.stock !== 3 ||
+		withoutResupply ||
+		before.Machinery.stock - after.Machinery.stock !== 1 ||
+		stockedAlloysT !== 3 ||
 		until(saved, due + period).galaxies[0].freight !== saved.galaxies[0].freight
 	)
 		throw Error("refinery comparison diverged");
@@ -96,9 +104,9 @@ export function refineryOutputReport() {
 			.tonnes,
 		restoredMachineryT:
 			observe(received).Machinery.stock - observe(arrival).Machinery.stock,
-		withoutResupply: observe(control).Machinery.stock,
+		withoutResupply,
 		runs,
-		stockedAlloysT: observe(saved).Alloys.stock - observe(ready).Alloys.stock,
+		stockedAlloysT,
 		remainderT:
 			saved.galaxies[0].freight!.stations[station].remainder?.Alloys ?? 0,
 	};

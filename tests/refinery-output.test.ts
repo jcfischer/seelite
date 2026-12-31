@@ -461,7 +461,7 @@ test("two booked refinery deliveries are settled in time order before production
 	loads[0].unload = { station, completedAtS: first };
 	loads.push({
 		...loads[0],
-		carrier: carrierKey(2, "hauler-2"),
+		carrier: carrierKey(2, "station-trade/traffic-99"),
 		unload: { station, completedAtS: second },
 	});
 	const times: number[] = [];
