@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { bootedGame, installViewPlacement, tally } from "../probe-guard.mjs";
 import { gameUrl } from "./game-url.mjs";
 import { installViewFraming } from "./view-placement.mjs";
@@ -12,7 +13,7 @@ export async function moduleOrderProbe(browser, origin, check) {
 	page.on("pageerror", (error) => errors.push(String(error)));
 	await installViewPlacement(page);
 	await installViewFraming(page);
-	await page.goto(gameUrl(origin, { seed: 27, system: 25 }));
+	await page.goto(gameUrl(origin, { seed: 1, system: 2 }));
 	await bootedGame(page);
 	await page.evaluate(async () => {
 		const g = window.__seelite;
@@ -51,6 +52,7 @@ export async function moduleOrderProbe(browser, origin, check) {
 		const g = window.__seelite;
 		const { TOP_RUNGS } = await import("/src/ladder.ts");
 		const { outfittingScreen } = await import("/src/outfitting.ts");
+		cancelAnimationFrame(g.animationFrame);
 		g.clockHeld = true;
 		g.yardManufacture = true;
 		g.rungs = () => TOP_RUNGS;
@@ -62,6 +64,9 @@ export async function moduleOrderProbe(browser, origin, check) {
 			(c) => c.id === "stock:docking-computer/1/A",
 		);
 		return {
+			seed: g.world.seed,
+			gameTimeMin: i.gameTimeMin,
+			services: i.services,
 			station: i.stationKey,
 			id: upgrade.id,
 			module: upgrade.module,
@@ -78,6 +83,11 @@ export async function moduleOrderProbe(browser, origin, check) {
 	};
 	const buy = page.locator('[data-live-station-action="buy-module"]');
 	const confirm = async () => {
+		check(
+			"the quoted fitting can be confirmed",
+			(await buy.count()) === 1,
+			await page.locator("[data-live-outfit-preview]").innerText(),
+		);
 		await buy.click();
 		await page.waitForFunction(
 			() => window.__seelite.stationConsoleMessage === "Fitting installed.",
@@ -136,7 +146,7 @@ export async function moduleOrderProbe(browser, origin, check) {
 	await bootedGame(page);
 	check(
 		"the installed fitting and payment survive reload",
-		JSON.stringify(await state()) === JSON.stringify(fitted),
+		isDeepStrictEqual(await state(), fitted),
 	);
 	check(
 		"no module order browser errors",

@@ -27,6 +27,7 @@ function check(name, ok, detail = "") {
 	passed++;
 }
 try {
+	await moduleOrderProbe(browser, origin, check);
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 	});
@@ -572,7 +573,6 @@ try {
 	);
 	check("no browser errors", errors.length === 0);
 	await probeRescueBerth(browser, origin, check);
-	await moduleOrderProbe(browser, origin, check);
 } finally {
 	await browser.close();
 }
