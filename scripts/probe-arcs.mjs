@@ -28,9 +28,49 @@ const check = (name, ok, detail = "") => {
 	console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` · ${detail}` : ""}`);
 	if (!ok) throw new Error(name);
 };
-const countedUp = ({ since, fromS, toS, before, after }) => {
+const sampleAgeTick = ({ ageSelector, journalSelector }) => {
+	const g = window.__seelite;
+	const squeeze = document.createElement("style");
+	let journal = null;
+	let focused = null;
+	if (journalSelector) {
+		squeeze.textContent = ".lc-requests { max-height: 120px; }";
+		document.head.append(squeeze);
+		journal = document.querySelector(journalSelector);
+		journal.querySelector('[data-live-request-action="drop-arc"]').focus();
+		journal.scrollTop = 40;
+		focused = document.activeElement;
+	}
+	const age = document.querySelector(ageSelector);
+	g.updateCockpit();
+	const scrollFrom = journal?.scrollTop;
+	const fromS = g.world.gameTime;
+	const before = age?.textContent;
+	g.step(2);
+	g.updateCockpit();
+	const sample = {
+		since: Number(age?.dataset.liveRequestAge),
+		fromS,
+		toS: g.world.gameTime,
+		before,
+		after: age?.textContent,
+		kept: age?.isConnected === true,
+	};
+	if (journalSelector) {
+		sample.kept &&=
+			document.querySelector(journalSelector) === journal &&
+			document.activeElement === focused;
+		sample.scroll = journal.scrollTop;
+		sample.held = scrollFrom > 0 && journal.scrollTop === scrollFrom;
+		squeeze.remove();
+	}
+	return sample;
+};
+
+const countedUp = ({ since, fromS, toS, before, after, kept }) => {
 	const age = (at) => Math.floor(at - since);
 	return (
+		kept &&
 		age(toS) - age(fromS) === 2 &&
 		before === `${age(fromS)}s old` &&
 		after === `${age(toS)}s old`
@@ -548,48 +588,13 @@ try {
 			!(await threads.first().innerText()).includes("arc"),
 	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
-	const journalTick = await page.evaluate((left) => {
-		const g = window.__seelite;
-		const squeeze = document.createElement("style");
-		squeeze.textContent = ".lc-requests { max-height: 120px; }";
-		document.head.append(squeeze);
-		const find = (selector) => document.querySelector(`${left} ${selector}`);
-		const journal = find("[data-live-journal]");
-		const age = find("[data-live-arc-now] [data-live-request-age]");
-		find('[data-live-request-action="drop-arc"]').focus();
-		journal.scrollTop = 40;
-		g.updateCockpit();
-		const before = {
-			at: g.world.gameTime,
-			text: age?.textContent,
-			scroll: journal.scrollTop,
-			focused: document.activeElement,
-		};
-		g.step(2);
-		g.updateCockpit();
-		const after = {
-			tick: {
-				since: Number(age?.dataset.liveRequestAge),
-				fromS: before.at,
-				toS: g.world.gameTime,
-				before: before.text,
-				after: age?.textContent,
-			},
-			kept:
-				find("[data-live-journal]") === journal &&
-				age?.isConnected === true &&
-				document.activeElement === before.focused,
-			scroll: journal.scrollTop,
-		};
-		squeeze.remove();
-		return {
-			...after,
-			held: before.scroll > 0 && after.scroll === before.scroll,
-		};
-	}, LEFT);
+	const journalTick = await page.evaluate(sampleAgeTick, {
+		ageSelector: `${LEFT} [data-live-arc-now] [data-live-request-age]`,
+		journalSelector: `${LEFT} [data-live-journal]`,
+	});
 	check(
 		"the lead's age counts up in place, keeping focus and scroll",
-		countedUp(journalTick.tick) && journalTick.kept && journalTick.held,
+		countedUp(journalTick) && journalTick.held,
 		JSON.stringify(journalTick),
 	);
 	const bonus = lead.answerPayoutCr;
@@ -811,30 +816,12 @@ try {
 				?.textContent,
 		}));
 		await page.screenshot({ path: `${out}/02b-cue-tracks-lead.png` });
-		const cueTick = await page.evaluate(() => {
-			const g = window.__seelite;
-			const age = document.querySelector(
-				"[data-live-request-cue-lead] [data-live-request-age]",
-			);
-			g.updateCockpit();
-			const fromS = g.world.gameTime;
-			const before = age?.textContent;
-			g.step(2);
-			g.updateCockpit();
-			return {
-				tick: {
-					since: Number(age?.dataset.liveRequestAge),
-					fromS,
-					toS: g.world.gameTime,
-					before,
-					after: age?.textContent,
-				},
-				kept: age?.isConnected === true,
-			};
+		const cueTick = await page.evaluate(sampleAgeTick, {
+			ageSelector: "[data-live-request-cue-lead] [data-live-request-age]",
 		});
 		check(
 			"the cue's lead age counts up in place",
-			countedUp(cueTick.tick) && cueTick.kept,
+			countedUp(cueTick),
 			JSON.stringify(cueTick),
 		);
 		check(
