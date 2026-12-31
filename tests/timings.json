@@ -654,6 +654,7 @@
 		"tests/target-designation.test.ts": 106,
 		"tests/texture-stream.test.ts": 12,
 		"tests/thrust-share.test.ts": 1,
+		"tests/trade-carrier-contact.test.ts": 22173,
 		"tests/trade-fitter-cleanup.test.ts": 45,
 		"tests/trade-flight-assets.test.ts": 381,
 		"tests/trade-flight.test.ts": 8879,

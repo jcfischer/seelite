@@ -186,7 +186,7 @@ export interface Ship {
 interface RockPlacement {
 	placed: boolean;
 	rocks: Set<string>;
-	berthed?: ReadonlySet<string>;
+	berthed?: ReadonlySet<readonly Primitive[]>;
 }
 
 const placedRocks = (): RockPlacement => ({ placed: true, rocks: new Set() });
@@ -2458,14 +2458,12 @@ function sweepWorld(
 		{ fromTime: clock.fromTime, toTime: world.gameTime },
 		{ rocks: placement !== undefined },
 	);
-	const berthed = new Set(
-		starts.extraSolids
-			.filter((extra) => !("motion" in extra))
-			.map(({ id }) => id),
-	);
+	const staged = starts.extraSolids.filter((extra) => "primitives" in extra);
+	const berthed = new Set(staged.map(({ primitives }) => primitives));
 	const ghosted = new Set(placement?.rocks);
 	if (placement)
-		for (const id of berthed) if (!placement.berthed?.has(id)) ghosted.add(id);
+		for (const { id, primitives } of staged)
+			if (!placement.berthed?.has(primitives)) ghosted.add(id);
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
@@ -2979,7 +2977,9 @@ export interface PosedSolid {
 	motion: Solid;
 }
 
-/** A hull staged at a station, given in the station's static frame and met under the station's id. */
+/** A hull staged at a station, given in the station's static frame and met
+ *  under the station's id. `primitives` stays the same list while the shape does:
+ *  a new list counts as a hull that has just appeared, and ghosts whole. */
 export interface BerthedSolid {
 	id: string;
 	primitives: readonly Primitive[];

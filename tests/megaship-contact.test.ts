@@ -1,20 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { LAUNCH_EXIT_KMS } from "../src/arrival";
-import { impactDamage, type Primitive } from "../src/collision";
-import { apertureFrame, corridorHalfWidthKm } from "../src/docking";
-import { HULL_REACH_KM } from "../src/ship-mesh";
-import { installAuthoredHull } from "../src/ship-mesh";
+import { impactDamage } from "../src/collision";
+import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import type { BerthedSolid } from "../src/sim";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
 import { formsInPlay, STATION_GEOMETRY } from "../src/station";
-import { projectActivity } from "../src/station-activity";
 import { admittedHulls } from "../src/station-interior";
-import { stationSilhouetteKm } from "../src/station-mesh";
-import {
-	type ProxyBox,
-	proxyListDistanceKm,
-	stationProxyOf,
-} from "../src/station-proxy";
+import { stationProxyOf } from "../src/station-proxy";
 import { add, length, scale, sub, type Vec3, v3 } from "../src/vec3";
 import {
 	FIXTURE_AXIS,
@@ -22,49 +14,28 @@ import {
 	flyTheComputer,
 } from "./helpers/fly-the-computer";
 import { depthKm, hullFit } from "./helpers/hull-fit";
-import { coast, type StagedPort, stagedPort } from "./helpers/staged-yard";
-
-type Box = Extract<Primitive, { kind: "box" }>;
+import {
+	APPROACHES,
+	berthOf as stagedBerth,
+	CLOSING_KMS,
+	coast,
+	flyAt,
+	RUN_IN_KM,
+	laneClearanceKm,
+	proxyBoxes,
+	type StagedPort,
+	stagedPort,
+} from "./helpers/staged-yard";
 
 type Form = (typeof SHIPYARD_FORMS)[number];
-
-const CLOSING_KMS = 0.12;
-const APPROACHES: readonly Vec3[] = [
-	v3(1, 0, 0),
-	v3(-1, 0, 0),
-	v3(0, 1, 0),
-	v3(0, -1, 0),
-	v3(0, 0, 1),
-	v3(0, 0, -1),
-];
 
 afterAll(() => {
 	installAuthoredHull("dreadnought", undefined);
 	installAuthoredHull("carrier", undefined);
+	installAuthoredHull("interceptor", undefined);
 });
 
-const berthOf = (form: Form) => {
-	const { pos } = projectActivity({
-		type: "shipyard",
-		seed: 0,
-		time: 0,
-		distanceKm: 1,
-		silhouetteKm: stationSilhouetteKm("shipyard", form),
-		traffic: [],
-		authoredYard: form,
-	}).find((m) => m.kind === "yard")!;
-	return v3(pos.x, pos.y, pos.z);
-};
-
-const RUN_IN_KM = 0.3;
-const flyAt = (port: StagedPort, target: Vec3, from: Vec3, solid: boolean) =>
-	coast(
-		port,
-		add(target, scale(from, RUN_IN_KM)),
-		scale(from, -CLOSING_KMS),
-		RUN_IN_KM / CLOSING_KMS,
-		{ solid },
-	);
+const berthOf = (form: Form) => stagedBerth("shipyard", form);
 
 const openApproaches = (port: StagedPort, berth: Vec3) =>
 	APPROACHES.filter(
@@ -158,7 +129,7 @@ describe("the megaship's solid shape", () => {
 	});
 
 	test("belongs to no other staged craft", async () => {
-		for (const type of ["trade", "refinery", "outpost"] as const) {
+		for (const type of ["refinery", "outpost"] as const) {
 			const port = await stagedPort(type, formsInPlay(type)[0]);
 			port.draw();
 			expect(port.game.stationActivity.drawnSolids()).toEqual([]);
@@ -227,53 +198,18 @@ describe("a pilot already inside the megaship", () => {
 
 describe("the megaship keeps out of the way of ships that dock and launch", () => {
 	const HULLS = admittedHulls("shipyard");
-	const proxyBox = ({ centre, half, axes }: Box): ProxyBox => ({
-		kind: "box",
-		cx: centre.x,
-		cy: centre.y,
-		cz: centre.z,
-		hx: half[0],
-		hy: half[1],
-		hz: half[2],
-		axes,
-	});
 	const stagedBoxes = async (form: Form) => {
 		const port = await stagedPort("shipyard", form);
 		const { primitives } = boxAt(port);
-		return primitives.filter((p): p is Box => p.kind === "box").map(proxyBox);
+		return proxyBoxes(primitives);
 	};
 
 	test.each([...SHIPYARD_FORMS])(
 		"form %s: clear of the corridor, and of every line from a Traffic hold",
 		async (form) => {
 			const boxes = await stagedBoxes(form);
-			const { aperturePlaneKm: plane } = STATION_GEOMETRY.shipyard;
-			const frame = apertureFrame("shipyard", v3(0, 0, 1), 0, v3(1, 0, 0));
-			const clearance = (radiusAt: (z: number) => number, to: number) => {
-				let least = Number.POSITIVE_INFINITY;
-				for (let z = plane; z <= to; z += 0.02)
-					for (let turn = 0; turn < 32; turn++) {
-						const angle = (turn * Math.PI) / 16;
-						const r = radiusAt(z);
-						least = Math.min(
-							least,
-							proxyListDistanceKm(
-								boxes,
-								r * Math.cos(angle),
-								r * Math.sin(angle),
-								z,
-							),
-						);
-					}
-				return least;
-			};
-			expect(
-				clearance((z) => corridorHalfWidthKm(frame, z), 2),
-			).toBeGreaterThan(HULL_REACH_KM.freighter);
-			for (const holdKm of [1.5, 3])
-				expect(
-					clearance((z) => (holdKm * (z - plane)) / (5 - plane), 5),
-				).toBeGreaterThan(HULL_REACH_KM.freighter);
+			for (const km of Object.values(laneClearanceKm("shipyard", boxes)))
+				expect(km).toBeGreaterThan(HULL_REACH_KM.freighter);
 		},
 	);
 

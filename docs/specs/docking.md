@@ -733,7 +733,12 @@ untested.
 Before it, the line-up was a straight line to the corridor entry and it avoided
 nothing. `src/approach-route.ts` now names the point the line-up aims at. Every
 solid comes from the station's proxy and from `StationActivity.drawnSolids()`,
-the same shapes collision uses, so there is no list of waypoints to keep.
+the same shapes collision uses, so there is no list of waypoints to keep. The
+staged ships are the megaship in a shipyard and the trade carrier at a trade
+station (node #1768). The trade carrier is there for only half of each ten
+minutes, and the way is chosen afresh when it comes or goes. Beside it the computer
+often finds no way out and lets go, and in rare starts it still meets the hull:
+`docs/receipts/node-1768-solid-trade-carrier.md` counts both.
 
 - **Outside the drum the way is arithmetic.** The drum is the cylinder about the
   docking axis that holds every solid, through any turn of the spinning member

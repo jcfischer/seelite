@@ -28,8 +28,8 @@ identified derelicts (`long-range-scanner.ts` owns their contact builder).
 
 **Impact**:
 One collision event: a ship's hull box meeting a body's sphere, a station's
-**Collision proxy**, the megaship staged in a shipyard (met under the station's
-id) or another ship's box during normal flight. Its closing
+**Collision proxy**, the megaship staged in a shipyard or the trade carrier staged
+at a trade station (each met under the station's id) or another ship's box during normal flight. Its closing
 speed is relative to the surface met, in that body's rotating frame where it
 spins. `docs/specs/collision.md` owns the law (#75, #302); #303 builds it.
 **Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, a
@@ -48,8 +48,10 @@ and Cluster, which no pool holds yet), no
 vertex of the authored model: the sim collides with that whatever is drawn,
 so the procedural stand-in that draws until it installs is not solid (nodes
 #818, #819, #1031, #1032, #1033, #1073). Its plant or hull is held to 10 m of empty
-space and a refinery's rock to 20 m. The megaship staged in a shipyard is not part
-of it: that hull (`src/staged-hulls.ts`) is solid only while it is drawn (#1712).
+space and a refinery's rock to 20 m. The megaship staged in a shipyard and the
+Bastion staged at a trade station, the trade carrier (not a **Carrier**), are not
+part of it: those hulls (`src/staged-hulls.ts`) are solid only while they are drawn
+(#1712, #1768).
 `docs/specs/collision.md` §2.2 owns it.
 _Avoid_: hitbox, collision mesh.
 
