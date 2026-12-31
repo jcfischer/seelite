@@ -11,7 +11,8 @@ const source = readFileSync(
 test("focused refinery instrument selects an actual station type", () => {
 	const types = [...source.matchAll(/s\.type === "([^"]+)"/g)].map((m) => m[1]);
 	expect(types.length).toBeGreaterThan(0);
-	for (const type of types) expect(STATION_TYPES).toContain(type);
+	for (const type of types)
+		expect(STATION_TYPES.some((t) => t === type)).toBe(true);
 });
 test("all four focused instrument systems contain their requested refinery form", () => {
 	const fixtures = [
@@ -23,6 +24,6 @@ test("all four focused instrument systems contain their requested refinery form"
 		const refinery = generateContents(
 			galaxy.systems[Number(index)],
 		).stations.find((s) => s.type === "refinery");
-		expect(refinery?.formId).toBe(form);
+		expect(refinery?.formId === form).toBe(true);
 	}
 });
