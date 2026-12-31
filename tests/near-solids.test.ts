@@ -53,7 +53,8 @@ function chance(seed: number) {
 		return { nose, up: normalizeOr(cross(nose, way()), v3(0, 1, 0)) };
 	};
 	const turnedBox = (at: Vec3, most: number): Box => {
-		const { x, y, z } = shipPose(v3(), ...facingPair());
+		const { nose, up } = facing();
+		const { x, y, z } = shipPose(v3(), nose, up);
 		const half = () => 0.001 + rand() * most;
 		return {
 			kind: "box",
@@ -61,10 +62,6 @@ function chance(seed: number) {
 			axes: [x, y, z],
 			half: [half(), half(), half()],
 		};
-	};
-	const facingPair = (): [Vec3, Vec3] => {
-		const { nose, up } = facing();
-		return [nose, up];
 	};
 	return { rand, spread, point, way, facing, turnedBox };
 }

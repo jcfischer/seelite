@@ -213,6 +213,21 @@ export function nearSolids(between: (t0: number, t1: number) => SolidMotion[]) {
 	};
 }
 
+function hullBoxesIn(solid: SolidMotion, ship: SolidMotion): (Box | null)[] {
+	const { turned, placed } = inFrameOf(solid);
+	const { start } = ship;
+	const [x, y, z] = [start.x, start.y, start.z].map(turned);
+	const carried = (v: Vec3) =>
+		add(add(scale(x, v.x), scale(y, v.y)), scale(z, v.z));
+	const here = placed(start.origin);
+	return ship.primitives.map((part) => {
+		if (part.kind !== "box") return null;
+		const [a, b, c] = part.axes;
+		const axes = [carried(a), carried(b), carried(c)] as const;
+		return { ...part, centre: add(here, carried(part.centre)), axes };
+	});
+}
+
 /**
  * What of the near solids a sweep of this hull still has to be asked about,
  * and whether the hull starts the step inside one of the others.
@@ -234,17 +249,7 @@ export function toSweep(
 	const left: SolidMotion[] = [];
 	for (const { solid, primitives, movedKm, turnedRad } of near) {
 		const slackKm = movedKm + (chord + turnedRad) * hullKm + 2 * RESTING_KM;
-		const { turned, placed } = inFrameOf(solid);
-		const [x, y, z] = [start.x, start.y, start.z].map(turned);
-		const carried = (v: Vec3) =>
-			add(add(scale(x, v.x), scale(y, v.y)), scale(z, v.z));
-		const here = placed(start.origin);
-		const hull = ship.primitives.map((part) => {
-			if (part.kind !== "box") return null;
-			const [a, b, c] = part.axes;
-			const axes = [carried(a), carried(b), carried(c)] as const;
-			return { ...part, centre: add(here, carried(part.centre)), axes };
-		});
+		const hull = hullBoxesIn(solid, ship);
 		const unsure = primitives.filter((p) => {
 			if (p.kind !== "box") return true;
 			let ask = false;

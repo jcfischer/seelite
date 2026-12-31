@@ -125,11 +125,13 @@ single passes, and the processor time of the tick tells them apart
   processor time. Main has such pauses too, and besides them ticks with 40 to 85 ms of
   processor time.
 
-The tables are from the code before those small changes. On the final code nine of the
-eleven cases were timed again on a busier machine (`data/timings-final-head.log`). The
-least of three was 8.7 ms at most. Single passes went over 16.7 ms in two cases, refinery
-d (45.9 ms at most) and form f with the carrier (33.0 ms). In three fresh processes at
-refinery d on that code, no tick took more than 15.4 ms.
+**The final code, on ordinary single passes.** The tables are from the code before those
+small changes. On the final code each of the eleven cases was flown once more in a fresh
+process, at a load of 13 to 22 (`data/ordinary-passes.log`). Eight of them had ticks
+over 16.7 ms by the clock, 58.5 ms the longest. Of each case's six slowest ticks, every one over
+16.7 ms had 9 ms of processor time at most, except one: the first tick at form f without
+the carrier, 26.7 ms with 82 ms over all threads. So on a busy machine the clock alone
+does not keep to the limit, though the search's own work does after the first tick.
 
 An earlier series, on a busier machine and before the last code commit, had single ticks
 over 16.7 ms in five passes, with 28.9 ms the highest. Each was in one pass of three, and
