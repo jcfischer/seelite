@@ -10,6 +10,7 @@ export function moduleTicket(
 	slot: string,
 	module: FittedModule,
 	terms: YardQuote,
+	order = moduleOrder(input, module, terms),
 ) {
 	return JSON.stringify([
 		input.yardLocation,
@@ -21,6 +22,7 @@ export function moduleTicket(
 		module.grade,
 		module.size,
 		terms.payCr,
+		order.stockTrades,
 		terms.components.map((c) => c.suppliedT),
 	]);
 }

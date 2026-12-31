@@ -14,11 +14,7 @@ import {
 } from "../src/station-commerce";
 import { accountOf, acquire, withAccount } from "../src/commodity-pools";
 import { money } from "../src/exact-amount";
-import {
-	yardCommerceEnvelope,
-	adoptYardCommerce,
-	type AcceptedTrade,
-} from "../src/holdings";
+import { yardCommerceEnvelope, adoptYardCommerce } from "../src/holdings";
 import { makeModule, stepFuelScoop } from "../src/loadout";
 import { moduleOrder, moduleTicket } from "../src/module-order";
 import { guaranteedModule } from "../src/module-stock";
@@ -34,6 +30,7 @@ import {
 	memorySaveBackend,
 	memorySlotLocks,
 } from "../src/save-store";
+import { refusalSentence } from "../src/station-console";
 import { newWorld, commitFreight } from "../src/world-state";
 
 const record = generateGalaxy(27, 0).systems[25];
@@ -138,7 +135,7 @@ test("full personal supply needs a current confirmation, consumes exact shares a
 		supply(1, 0),
 		{ ...i, stationKey: carrierKey(3, refinery.localCarrierId) },
 	]) {
-		expect(act(changed, action).reason).toBe("equipment-unavailable");
+		expect(act(changed, action).reason).toBe("offer-changed");
 	}
 	expect(act(i, { ...action, ticket: undefined }).accepted).toBe(false);
 	const removed = act(
@@ -284,7 +281,7 @@ test("the committed shelf, cash and personal share survive one failed save, retr
 		stockTrades: [{ station: stationKey, good: "Computers", units: -1 }],
 	});
 	expect(() => yardCommerceEnvelope(envelope(supply(1, 0)), i, action)).toThrow(
-		"insufficient-shelf",
+		"offer-changed",
 	);
 	let live = envelope(i);
 	const original = live;
@@ -300,15 +297,13 @@ test("the committed shelf, cash and personal share survive one failed save, retr
 		current: () => live,
 	});
 	await store.flush("dock");
-	let stockTrades: AcceptedTrade["stockTrades"];
+	if (!screen.offer?.accepted) throw Error("no purchase");
+	const { stockTrades } = screen.offer;
 	let adoptions = 0;
 	const op = {
 		txSeq: 0,
 		checkpoint: true,
-		apply: (e: SaveEnvelope) =>
-			yardCommerceEnvelope(e, i, action, (r) => {
-				stockTrades = r.stockTrades;
-			}),
+		apply: (e: SaveEnvelope) => yardCommerceEnvelope(e, i, action),
 		adopt: (e: SaveEnvelope) => {
 			const c = live.commander;
 			const adopted = adoptYardCommerce(
@@ -372,13 +367,20 @@ test("confirmed shares and the actual remainder are checked independently of pri
 		...terms,
 		components: terms.components.map((c) => ({ ...c, suppliedT: 0 })),
 	});
-	expect(act(i, { ...action, ticket }).reason).toBe("equipment-unavailable");
+	expect(act(i, { ...action, ticket }).reason).toBe("offer-changed");
+	expect(
+		refusalSentence("offer-changed", {
+			capacityT: 20,
+			freeT: 18,
+			entrustedT: 0,
+		}),
+	).toContain("review the quote");
 	expect(
 		act(
 			{ ...i, displayTL: 15 },
 			{ type: "buy-equipment", equipment: "Docking Computer" },
 		).reason,
-	).toBe("equipment-unavailable");
+	).toBe("offer-changed");
 	expect(
 		act({ ...i, yardLocation: undefined }, { ...action, ticket: undefined })
 			.accepted,
@@ -412,4 +414,15 @@ test("confirmed shares and the actual remainder are checked independently of pri
 		yardCommerceEnvelope({ ...envelope(i), world: elsewhere }, i, action)
 			.commander.state.loadout.u1?.grade,
 	).toBe("A");
+});
+
+test("an in-flight reserve order cannot silently change to public stock at the same price", () => {
+	const i = input();
+	const starter = outfittingScreen(i, "i2", "stock:cargo-scoop/1/E").action!;
+	const stocked = { ...i, stockMovements: undefined };
+	expect(act(i, starter)).toMatchObject({ accepted: true, stockTrades: [] });
+	expect(act(stocked, starter).reason).toBe("offer-changed");
+	expect(() => yardCommerceEnvelope(envelope(stocked), i, starter)).toThrow(
+		"offer-changed",
+	);
 });

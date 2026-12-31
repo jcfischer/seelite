@@ -1297,7 +1297,6 @@ export function yardCommerceEnvelope(
 	envelope: SaveEnvelope,
 	input: ConsoleInput,
 	action: StationAction,
-	onTrade?: (trade: AcceptedTrade) => void,
 ): SaveEnvelope {
 	const galaxyIndex = envelope.commander.galaxyIndex;
 	if (
@@ -1319,7 +1318,6 @@ export function yardCommerceEnvelope(
 		action,
 	});
 	if (!result.accepted) throw Error(result.reason);
-	onTrade?.(result);
 	const out = applyHoldEvent(
 		{
 			commander: envelope.commander.state,

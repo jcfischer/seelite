@@ -21830,6 +21830,7 @@ class Game {
 				action,
 				this.consoleInput(context),
 				result.notice,
+				result.stockTrades,
 			);
 			return true;
 		}
@@ -21854,23 +21855,29 @@ class Game {
 		action: StationAction,
 		input: ConsoleInput,
 		notice?: string,
+		stockTrades?: AcceptedTrade["stockTrades"],
 	): Promise<void> {
-		const hullPurchase = action.type === "buy-hull";
-		let stockTrades: AcceptedTrade["stockTrades"];
-		const fitting = action.type === "buy-module";
+		const messages = () => {
+			if (action.type === "buy-module")
+				return { saving: "Saving fitting…", saved: "Fitting installed." };
+			if (action.type === "buy-hull")
+				return {
+					saving: "Saving hull purchase…",
+					saved: notice ?? "Hull purchased.",
+				};
+			return {
+				saving: "Saving yard materials…",
+				saved: "Yard materials saved.",
+			};
+		};
+		const copy = messages();
 		const saved = this.stationCommits.run("yard", {
 			opened: () => {
-				this.stationConsoleMessage = hullPurchase
-					? "Saving hull purchase…"
-					: "Saving yard materials…";
-				if (fitting) this.stationConsoleMessage = "Saving fitting…";
+				this.stationConsoleMessage = copy.saving;
 				this.stationConsoleRevision++;
 				this.updateCockpit();
 			},
-			apply: (envelope) =>
-				yardCommerceEnvelope(envelope, input, action, (result) => {
-					stockTrades = result.stockTrades;
-				}),
+			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
 			adopt: (committed) =>
 				this.adoptHoldings(
 					adoptYardCommerce(
@@ -21884,12 +21891,7 @@ class Game {
 		});
 		try {
 			const outcome = saved ? await saved : "unavailable";
-			if (outcome === "committed" && fitting)
-				this.stationConsoleMessage = "Fitting installed.";
-			else if (outcome === "committed")
-				this.stationConsoleMessage = hullPurchase
-					? (notice ?? "Hull purchased.")
-					: "Yard materials saved.";
+			if (outcome === "committed") this.stationConsoleMessage = copy.saved;
 			else if (outcome === "uncertain")
 				this.stationConsoleMessage =
 					"The save is uncertain; reload before retrying.";

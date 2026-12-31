@@ -375,6 +375,7 @@ export type CommerceRefusal =
 	| "insufficient-credits"
 	| "accounting-overflow"
 	| "equipment-unavailable"
+	| "offer-changed"
 	| "equipment-owned"
 	| "equipment-locked"
 	| "one-per-ship"
@@ -716,19 +717,20 @@ export function transactAtStation(
 function orderedFitting(
 	input: StationCommerceInput,
 	module: FittedModule,
+	confirmation: Extract<StationAction, { type: "buy-module" }> | null,
 	result: Extract<StationCommerceResult, { accepted: true }>,
-	confirmation?: Extract<StationAction, { type: "buy-module" }>,
 ): StationCommerceResult {
 	const terms = result.manufacture;
 	if (!terms) return result;
+	const order = moduleOrder(input, module, terms);
 	if (
 		input.yardLocation &&
 		(!confirmation ||
 			confirmation.ticket !==
-				moduleTicket(input, confirmation.slot, module, terms))
+				moduleTicket(input, confirmation.slot, module, terms, order))
 	)
-		return rejected(input, "equipment-unavailable");
-	const { stockTrades, shortages } = moduleOrder(input, module, terms);
+		return rejected(input, "offer-changed");
+	const { stockTrades, shortages } = order;
 	if (shortages.length)
 		return { ...rejected(input, "insufficient-shelf"), shortages };
 	return { ...result, stockTrades };
@@ -768,18 +770,13 @@ function stationTransaction(
 			action.slot,
 		);
 		return out.accepted
-			? orderedFitting(
-					input,
-					module,
-					{
-						...out,
-						...(manufacture ? { manufacture } : {}),
-						commander: {
-							...changeCash(out.commander, -priceCr),
-						},
+			? orderedFitting(input, module, action, {
+					...out,
+					...(manufacture ? { manufacture } : {}),
+					commander: {
+						...changeCash(out.commander, -priceCr),
 					},
-					action,
-				)
+				})
 			: rejected(input, out.reason);
 	}
 	if (action.type === "buy-missiles") {
@@ -1022,7 +1019,7 @@ function stationTransaction(
 			return rejected(input, "hull-hold");
 		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
-		return orderedFitting(input, module, {
+		return orderedFitting(input, module, null, {
 			accepted: true,
 			reason: null,
 			...(manufacture ? { manufacture } : {}),
