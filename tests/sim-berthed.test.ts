@@ -153,6 +153,19 @@ describe("a hull staged at a station, in the step", () => {
 		expect([...world.rockPlacement.rocks]).toEqual([]);
 	});
 
+	test("a hull that takes on another shape lets out the ship it grew around", () => {
+		const { put, fly, staged } = port();
+		const grown = { ...staged, primitives: [...HULL, block(6.4), block(6.6)] };
+		put(5.5, 0);
+		fly(2, [staged]);
+		put(6.42, SPEED_KMS);
+		const out = fly(stepsFor(0.6), [grown]);
+		expect(out.impacts).toBe(0);
+		expect(out.ghosts).toBeGreaterThan(stepsFor(0.2));
+		put(out.x, -SPEED_KMS);
+		expect(fly(stepsFor(0.4), [grown]).impacts).toBe(1);
+	});
+
 	test("a hull that goes and comes back lets the ship out again", () => {
 		const { put, fly, staged } = port();
 		put(5.5, 0);

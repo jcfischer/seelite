@@ -62,7 +62,7 @@ const SERVICE = {
 		offset: 0,
 	},
 } as const;
-/** Display-only EVA fittings ride the parked capital's fixed frame, in metres. */
+/** Display-only EVA fittings ride the parked capital's fixed frame, in metres. Each step answers whether a ship stands drawn on the deck. */
 export function yardService(
 	hull: Object3D,
 	kind: keyof typeof SERVICE = "yard",
@@ -98,7 +98,7 @@ export function yardService(
 		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		cycle?.move(time, seed, crew.visible);
-		if (crew.visible) carrier?.(time);
+		return crew.visible && carrier?.(time) === true;
 	};
 }
 
@@ -118,5 +118,6 @@ function carrierService(crew: Group) {
 			BASTION_LOCK.z + 14 * Math.sin(time * 0.21),
 		);
 		mite.head.rotation.z = 0.6 * Math.sin(time * 2);
+		return true;
 	};
 }

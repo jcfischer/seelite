@@ -1170,6 +1170,26 @@ try {
 	await bench.close();
 	const upgraded = await upgradeContext.newPage();
 	watch(upgraded, "upgraded game");
+	await upgraded.addInitScript((meta) => {
+		const open = IDBFactory.prototype.open;
+		window.__recordsAtUpgrade = new Promise((resolve, reject) => {
+			IDBFactory.prototype.open = function (...args) {
+				const request = open.apply(this, args);
+				if (args[0] !== meta.dbName) return request;
+				IDBFactory.prototype.open = open;
+				request.addEventListener("success", () => {
+					const tx = request.result.transaction(meta.storeName, "readonly");
+					const store = tx.objectStore(meta.storeName);
+					const reads = [meta.liveKey, meta.lastDockedKey, meta.otherKey].map(
+						(key) => store.get(key),
+					);
+					tx.oncomplete = () => resolve(reads.map((read) => read.result));
+					tx.onerror = () => reject(tx.error);
+				});
+				return request;
+			};
+		});
+	}, saveMeta);
 	await upgraded.goto(gameUrl(ORIGIN, { seed: SEED }), { waitUntil: "load" });
 	await bootedGame(upgraded);
 	const afterUpgrade = await upgraded.evaluate(async (meta) => {
@@ -1179,6 +1199,8 @@ try {
 		const live = await b.read(meta.defaultSlot, "live");
 		const lastDocked = await b.read(meta.defaultSlot, "lastDocked");
 		const other = await b.read("probe-v1-other", "live");
+		const [liveFirst, lastDockedFirst, otherFirst] =
+			await window.__recordsAtUpgrade;
 		// A pointer written, so the listing below has something to leave out.
 		await b.writeMeta({ active: meta.defaultSlot });
 		const slots = await b.slots();
@@ -1196,8 +1218,13 @@ try {
 		});
 		return {
 			fault: g.saveFault,
-			liveIntact:
-				same(live, meta.blob) &&
+			intactAtUpgrade:
+				same(liveFirst, meta.blob) &&
+				same(lastDockedFirst, { ...meta.blob, probe: "lastDocked" }) &&
+				same(otherFirst, { ...meta.blob, probe: "other" }),
+			intactAfterBoot:
+				(same(live, meta.blob) ||
+					live?.world.gameTime > meta.blob.world.gameTime) &&
 				same(lastDocked, { ...meta.blob, probe: "lastDocked" }) &&
 				same(other, { ...meta.blob, probe: "other" }),
 			pointer: await g.save.backend.readMeta("active"),
@@ -1211,7 +1238,8 @@ try {
 		seededVersion === 1 &&
 			afterUpgrade.fault === null &&
 			afterUpgrade.version === saveMeta.dbVersion &&
-			afterUpgrade.liveIntact &&
+			afterUpgrade.intactAtUpgrade &&
+			afterUpgrade.intactAfterBoot &&
 			afterUpgrade.stores.includes(saveMeta.storeName) &&
 			afterUpgrade.stores.includes(saveMeta.pointerStoreName),
 		JSON.stringify({ seededVersion, ...afterUpgrade }),

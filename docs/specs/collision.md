@@ -221,8 +221,9 @@ costs, and which side it bills, is #920's or the fiction map's.
 | A cargo canister or a wreck canister | No (derived) | It is scooped when the ship reaches it. A bounce would make it unscoopable. |
 | A laser beam or a missile | No | Weapons have their own hit test (`combat-model.md` §2.1) |
 | The pirate relay, Rama, Voyager | No, until each declares a proxy | No decision has given any of them a solid shape. Adding one adds a row here. |
-| The megaship staged in a shipyard | Yes, while it is drawn there (node #1712) | `src/staged-hulls.ts`, met as part of its station. The docking computer does not avoid it, as it avoids no structure. |
-| Every other craft staged at a station | No | The small ones move on fixed paths and cannot avoid a pilot. The trade carrier would stop docking computer runs; `docs/receipts/node-1712-solid-staged-ships.md` lists them all. |
+| The megaship staged in a shipyard | Yes, while it is drawn there (node #1712) | `src/staged-hulls.ts`, met as part of its station. The docking computer flies round it (`docking.md` §7). |
+| The Bastion staged at a trade station, the trade carrier | Yes, while it is drawn there (node #1768) | The same file and the same rules. The Lance parked on its deck is part of the shape while the Lance is drawn. |
+| Every other craft staged at a station | No | They are small, move on fixed paths and cannot avoid a pilot. `docs/receipts/node-1712-solid-staged-ships.md` lists them. |
 | A drawn object with no sim entry (`?fleet`, the workbench) | No | Collision is a sim-tier law. `ship-visuals.md` §2 gives the scaffold no sim entry. |
 
 ---
@@ -437,9 +438,11 @@ the active ghosts. `scripts/probe-rock-placement.mjs` runs the Game placement
 paths, then supplies a rock through `stepWorld` at their final poses, with an
 unplaced control that must impact. The production wiring is below.
 
-**The megaship staged in a shipyard** (node #1712) follows the same rule as a
-rock: a placement event arms a whole-hull ghost, and so does the first step in
-which the ship is drawn, because it can appear around a pilot. The ghost is
+**The megaship staged in a shipyard** (node #1712) **and the trade carrier staged
+at a trade station** (node #1768) follow the same rule as a rock: a placement
+event arms a whole-hull ghost, and so does the first step in which the ship is
+drawn, because it can appear around a pilot. A change of shape counts as a first
+step too, because the Lance on the carrier's deck can appear after the carrier. The ghost is
 carried by station id until the ship overlaps no box of it. In normal flight
 only the overlapped boxes are ghosts. Ghosting the whole hull on any overlap let
 a ship pressed against it fly through.
