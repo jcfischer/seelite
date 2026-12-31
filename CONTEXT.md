@@ -89,7 +89,7 @@ The original or a numbered replacement occupying a carrier slot.
 _Avoid_: Replacement state
 
 **Freight plan**:
-The lawful cargo chosen for scheduled commercial voyages from one reading of station stock, behind the off-by-default freight industry switch. It moves no stock. `docs/specs/economy-trade.md` §12 and `src/freight-plan.ts` own it.
+The lawful cargo chosen for scheduled commercial voyages from one reading of station stock in ordinary play. It moves no stock. `docs/specs/economy-trade.md` §12 and `src/freight-plan.ts` own it.
 **Scope note, not an _Avoid_ line.** A manifest is everything aboard, contraband included; a freight plan is only the lawful cargo chosen for it.
 
 **Freight load**:

@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-31",
+		text: "A missed freight delivery can now leave a refinery short of supplies and a shipyard short of Alloys.",
+		node: 1469,
+	},
+	{
+		date: "2026-12-31",
 		text: "You can now spot a courier by its turquoise band and a Longwall miner by its orange stripes.",
 		node: 1544,
 	},

@@ -14,12 +14,13 @@ export async function loadFreightProbe(page, origin, check) {
 		const sim = await import("/src/sim.ts");
 		const { migrateEquipment } = await import("/src/loadout.ts");
 		const { SCAN_MODULE } = await import("/src/market.ts");
-		const prepare = () => {
+		const defaults = g.industryPolicy;
+		const prepare = (policy) => {
 			g.world = sim.makeWorldAtSystem(g.world.seed, 2);
 			g.commerceWorld = W.newWorld(g.world.seed);
 			g.clearTrafficPresentation();
 			g.trafficSystemIndex = -1;
-			g.industryPolicy = undefined;
+			g.industryPolicy = policy;
 			g.updateTrafficAuthority();
 			for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
 				g.updateTrafficAuthority();
@@ -53,14 +54,13 @@ export async function loadFreightProbe(page, origin, check) {
 			offLaunch !== undefined &&
 			g.commerceWorld.galaxies[record.galaxy].freight === undefined &&
 			JSON.stringify(offBefore?.ports) === JSON.stringify(offAfter.ports);
-		prepare();
+		prepare(defaults);
 		g.world.gameTime = Math.max(
 			0,
 			Math.floor(actor.schedule.departureAtS * 10) / 10 - 0.1,
 		);
 		sim.advanceSystem(g.world.system, g.world.gameTime);
 		g.updateTrafficAuthority();
-		g.industryPolicy = { freight: true, manufacture: false };
 		let load, before;
 		for (
 			let tick = Math.floor(g.world.gameTime * 10) + 1;
@@ -181,10 +181,12 @@ export async function loadFreightProbe(page, origin, check) {
 		};
 	}, launched.fixture.carrier);
 	check(
-		"an en-route reload retains the load and dated scan with the policy off",
+		"an en-route reload retains the load and dated scan with freight active",
 		restored.fault === null &&
 			restored.system === launched.fixture.system &&
-			!restored.policy &&
+			restored.policy?.freight &&
+			restored.policy.manufacture &&
+			restored.policy.recovery &&
 			JSON.stringify(restored.freight) === JSON.stringify(launched.freight) &&
 			JSON.stringify(restored.reading) === JSON.stringify(launched.manifest),
 		JSON.stringify({
@@ -198,6 +200,7 @@ export async function loadFreightProbe(page, origin, check) {
 		const W = await import("/src/world-state.ts");
 		const sim = await import("/src/sim.ts");
 		const record = g.world.system.record;
+		g.industryPolicy = undefined;
 		const actor = g.trafficActorByKey(key);
 		const load = g.commerceWorld.galaxies[record.galaxy].freight.loads.find(
 			(l) => l.carrier === key,
