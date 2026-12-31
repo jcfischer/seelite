@@ -3,7 +3,8 @@ import * as T from "three";
 import { OBB } from "three/addons/math/OBB.js";
 import { createHash } from "node:crypto";
 import { readShippedCoriolisBuilder } from "./helpers/read-coriolis-glb";
-import { stationProxy } from "../src/station-proxy";
+import { reachKm } from "../src/collision";
+import { stationProxy, proxySolids } from "../src/station-proxy";
 import { updateStationVisuals } from "../src/station-mesh";
 import { TriangleGrid } from "../scripts/lib/shipyard-proxies";
 import { coriolisBraces } from "../src/coriolis-braces";
@@ -70,6 +71,7 @@ test("every drawn beam stays in the spinning solid and outside the docking path"
 	const supports = station.spinner.getObjectByName("coriolis-braces")!;
 	expect(supports?.children).toHaveLength(4);
 	const proxy = stationProxy("trade", "a", 0, 0)!;
+	expect(Number.isFinite(reachKm(proxySolids(proxy).spinning))).toBe(true);
 	const solid = proxy.spinning.flatMap((p) => {
 		if (p.kind !== "box" || p.axes) return [];
 		return [
