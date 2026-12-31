@@ -5,6 +5,8 @@ import {
 	type Comms,
 	choose,
 	createComms,
+	type DemandReply,
+	demand,
 	type Ended,
 	HAIL_RANGE_KM,
 	type HailTarget,
@@ -27,7 +29,9 @@ import {
 	replies,
 	ring,
 	type SpeakerFacts,
+	type Speaker,
 	shownDistance,
+	speakerEnds,
 	step,
 	type TopicRow,
 	type Turn,
@@ -62,6 +66,7 @@ export interface CommsHost {
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
 	offerAid(shipId: string): string;
+	answerDemand(reply: DemandReply["kind"]): string;
 	hearReport(party: Party, report: Report): void;
 	shipSays(text: string): void;
 	tone(sound?: "distress"): void;
@@ -204,6 +209,32 @@ export class CommsControl {
 		this.last = null;
 		this.station = null;
 		this.absorb(row.pick());
+	}
+
+	get warns(): boolean {
+		return isHeld(this.comms) || this.warned || this.host.missileIncoming();
+	}
+
+	get takesDemand(): boolean {
+		return this.host.onScreen() && !this.warns;
+	}
+
+	talksTo(partyId: string): boolean {
+		return this.comms.talk?.speaker.party.id === partyId;
+	}
+
+	demand(raider: Speaker): void {
+		this.marked = null;
+		this.station = null;
+		this.note = null;
+		this.absorb(
+			demand(this.comms, { speaker: raider, reachKm: HAIL_RANGE_KM }),
+		);
+		this.host.tone();
+	}
+
+	endWith(partyId: string, text: string): void {
+		if (this.talksTo(partyId)) this.absorb(speakerEnds(this.comms, text));
 	}
 
 	warningSounded(): void {
@@ -430,6 +461,12 @@ export class CommsControl {
 			this.comms = tell(this.comms, id, this.host.requestDocking(id));
 		if (effect.do.kind === "offer-aid")
 			this.comms = tell(this.comms, id, this.host.offerAid(id));
+		switch (effect.do.kind) {
+			case "refuse-demand":
+			case "give-cargo":
+			case "bluff":
+				this.endWith(id, this.host.answerDemand(effect.do.kind));
+		}
 		if (effect.report) this.host.hearReport(effect.party, effect.report);
 	}
 

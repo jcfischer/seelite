@@ -775,7 +775,27 @@ describe("how a conversation ends (T7)", () => {
 		});
 		expect(heard(r.comms)).toEqual(["TEST opening r"]);
 		expect(names(r.comms)).toEqual(["b"]);
-		closed(r);
+		expect(r.effect).toBeNull();
+		expect(talk.replies(r.comms, facts()).length).toBeGreaterThan(1);
+	});
+
+	test("a raider that asks again has every reply again, and no one else forgets", () => {
+		const raider = { speaker: speaker("r"), reachKm: 10_000 };
+		const before = talk.choose(
+			listen(open(comms(rows))),
+			rows[0].id,
+			facts(),
+		).comms;
+		const asked = talk.choose(
+			talk.demand(before, raider).comms,
+			rows[0].id,
+			facts(),
+		).comms;
+		expect(asked.ships.get("r")?.size).toBe(1);
+		const again = talk.demand(asked, raider).comms;
+		expect(again.talk?.earlier.size).toBe(0);
+		expect(again.ships.get("a")).toEqual(before.ships.get("a")!);
+		expect(talk.isSpeaking(again)).toBe(false);
 	});
 
 	test("the speaker ends it once their last line has been read", () => {

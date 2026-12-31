@@ -376,6 +376,7 @@ describe("the station radio", () => {
 			facts: (party) => stationReportFacts(world, 0, party.id),
 			requestDocking: () => "",
 			offerAid: () => "",
+			answerDemand: () => "",
 			hearReport: () => {},
 			shipSays: () => {},
 			tone: () => {},

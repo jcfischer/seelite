@@ -80,6 +80,10 @@ const host: CommsHost = {
 		asked.push(id);
 		return "Clearance granted. Proceed to your berth.";
 	},
+	answerDemand: (reply) => {
+		asked.push(reply);
+		return "TEST last word";
+	},
 	hearReport: (party, report) => heardReports.push([party.id, report.id]),
 	offerAid: (id) => {
 		asked.push(`aid ${id}`);
@@ -512,6 +516,80 @@ describe("approach control answering outside the conversation", () => {
 		radio.stationSays(QUERIOR.speaker.party, granted);
 		expect(radio.screen()?.state).toBe("station");
 		expect(radio.listOnScreen).toBe(false);
+	});
+});
+
+describe("a raider's demand", () => {
+	const raider = voiced("demand", {
+		...party("raider", "Raider 01", ""),
+		does: null,
+	});
+	beforeEach(() => {
+		own = { demand: { text: "", fact: 1 } };
+	});
+
+	test("takes the screen, its rows at once and the first of them marked", () => {
+		openStation();
+		radio.walk(1);
+		calls(OTHER);
+		radio.stationSays(RAANAR.speaker.party, "TEST passing word");
+		expect(line()).toEqual(["speaker", "TEST passing word"]);
+		tones = 0;
+		radio.demand(raider.speaker);
+		expect(tones).toBe(1);
+		expect(line()).toEqual(["speaker", raider.speaker.opening[0]]);
+		expect(marked()).toBe("I'm keeping my cargo.");
+		expect(radio.saidWith("querior").at(-1)?.lines.at(-1)?.text).toBe(
+			"Call ended.",
+		);
+		expect(radio.screen()?.calling).toEqual(["OTHER is calling"]);
+	});
+
+	test("takes the ship's own note away", () => {
+		radio.talk();
+		expect(radio.shipNote).not.toBeNull();
+		radio.demand(raider.speaker);
+		expect(radio.shipNote).toBeNull();
+	});
+
+	test.each([
+		["I'm keeping my cargo.", "refuse-demand"],
+		["There's a patrol on its way.", "bluff"],
+	])(
+		"%s is answered once, and that is the raider's last word",
+		(say, reply) => {
+			radio.demand(raider.speaker);
+			radio.choose(radio.screen()!.rows.find((row) => row.say === say)!.id);
+			expect(asked).toEqual([reply]);
+			expect(line()).toEqual(["speaker", "TEST last word"]);
+			expect(radio.talksTo("raider")).toBe(false);
+			expect(rows()).toEqual([]);
+		},
+	);
+
+	test("is ended only for the raider that made it", () => {
+		radio.demand(raider.speaker);
+		expect(radio.talksTo("raider")).toBe(true);
+		radio.endWith("other", "TEST not theirs");
+		expect(radio.talksTo("raider")).toBe(true);
+		radio.endWith("raider", "TEST silence");
+		expect(line()).toEqual(["speaker", "TEST silence"]);
+	});
+
+	test("can be made only on a screen in sight, with no warning", () => {
+		expect(radio.takesDemand).toBe(true);
+		onScreen = false;
+		expect([radio.takesDemand, radio.warns]).toEqual([false, false]);
+		onScreen = true;
+		missile = true;
+		expect([radio.takesDemand, radio.warns]).toEqual([false, true]);
+		missile = false;
+		radio.warningSounded();
+		expect([radio.takesDemand, radio.warns]).toEqual([false, true]);
+		run(1);
+		expect([radio.takesDemand, radio.warns]).toEqual([false, true]);
+		run(WARNING_HOLD_S);
+		expect([radio.takesDemand, radio.warns]).toEqual([true, false]);
 	});
 });
 

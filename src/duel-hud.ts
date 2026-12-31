@@ -378,9 +378,9 @@ export const onTargetMark = (
 ): boolean => phase === "duel" && inSights;
 
 /**
- * Whether the glass combat row shows: while a raider is contesting or
- * dueling, or while one is the selected target. Otherwise the floor carries
- * nothing of combat.
+ * Whether the glass combat row shows: while a raider is asking for cargo,
+ * contesting or dueling, or while one is the selected target. Otherwise the
+ * floor carries nothing of combat.
  */
 export function showDuelRow(state: {
 	encounterPhase: EncounterPhase | null;
@@ -388,6 +388,7 @@ export function showDuelRow(state: {
 }): boolean {
 	return (
 		state.targetIsRaider ||
+		state.encounterPhase === "demand" ||
 		state.encounterPhase === "contest" ||
 		state.encounterPhase === "duel"
 	);

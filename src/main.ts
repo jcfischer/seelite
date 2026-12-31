@@ -499,6 +499,7 @@ import {
 	type TalkControls,
 } from "./courier-deck/radio";
 import {
+	type DemandReply,
 	HAIL_RANGE_KM,
 	type HailTarget,
 	type Party,
@@ -509,6 +510,7 @@ import {
 } from "./conversation";
 import {
 	AID_ANSWERS,
+	DEMAND_ANSWERS,
 	DISTRESS_LINES,
 	spokenLine,
 	STATION_DOES,
@@ -516,6 +518,7 @@ import {
 	tradeOf,
 	voiced,
 } from "./pilot-lines";
+import { demandAnswer, demandedLot, demandFacts } from "./raider-demand";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
 import type { Notice } from "./incident-reports";
 import { hearOverdue } from "./pilot-news";
@@ -690,6 +693,7 @@ import {
 	forceEncounter,
 	inTrap,
 	landRaiderImpacts,
+	letGo,
 	RAIDER_CONTACT_RADIUS_KM,
 	scheduleEncounter,
 	stepEncounter,
@@ -14070,6 +14074,7 @@ class Game {
 		reach: (partyId) => this.reachParty(partyId),
 		facts: (party) => this.talkFacts(party),
 		requestDocking: (key) => this.dockingAnswer(key),
+		answerDemand: (reply) => this.answerDemand(reply),
 		offerAid: () => this.aidOffered(),
 		hearReport: (party, report) => this.hearReport(party, report),
 		shipSays: (text) => {
@@ -14271,7 +14276,40 @@ class Game {
 		return actor && this.carrierParty(actor) === party.id ? actor : null;
 	}
 
+	private raiderAsks(): Encounter | null {
+		const e = this.leg.encounter;
+		return e?.phase === "demand" ? e : null;
+	}
+
+	private hearDemand({ slot, name }: Encounter, at: EncounterContact) {
+		this.listRaider(at);
+		const party = { id: slot.key, type: "ship" as const, name, does: null };
+		this.comms.demand(voiced("demand", party).speaker);
+	}
+
+	private answerDemand(reply: DemandReply["kind"]): string {
+		const { line, letsGo } = demandAnswer(reply, {
+			onScanner: [...this.trafficContacts.keys()].flatMap(
+				(key) => this.trafficActorByKey(key)?.hullId ?? [],
+			),
+			stations: this.earshotStations(),
+			from: this.world.ship.pos,
+		});
+		const raider = this.raiderAsks();
+		if (!letsGo || !raider) return line;
+		if (reply === "give-cargo")
+			this.adoptHoldings(
+				applyHoldEvent(this.holdings(), this.commerceWorld, {
+					kind: "give-cargo",
+				}),
+			);
+		this.endEncounter(raider, letGo(raider), null, undefined);
+		return line;
+	}
+
 	private talkFacts(party: Party): SpeakerFacts {
+		if (this.raiderAsks()?.slot.key === party.id)
+			return demandFacts(demandedLot(this.commander.cargo));
 		const { record } = this.world.system;
 		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		const moment = {
@@ -15529,9 +15567,22 @@ class Game {
 				paced && victim && encounter.raider
 					? attackOrders(paced, victim, encounter.raider)
 					: { leave: !this.raiderHuntsPilot() },
+			radio: {
+				open: this.comms.takesDemand,
+				held: this.comms.warns,
+				talking: this.comms.talksTo(encounter.slot.key),
+			},
 		});
 		this.leg.encounter = step.encounter;
 		this.leg.encounterView = step.contact;
+		const asked = encounter.phase === "demand";
+		const asks = step.encounter.phase === "demand";
+		if (asks && !asked) this.hearDemand(step.encounter, step.contact!);
+		if (asked && !asks)
+			this.comms.endWith(
+				encounter.slot.key,
+				DEMAND_ANSWERS[inCruise ? "silent" : "refused"],
+			);
 		if (step.playerHit) this.provokeRaider();
 		this.leg.victimStruck = paced !== null && step.raiderHit !== null;
 		this.leg.raiderFiring = paced === null && step.raiderHit !== null;
@@ -16055,7 +16106,12 @@ class Game {
 	 * at the console (`__seelite.forceRaider("ahead")`). The player must be in
 	 * cruise from now until it appears: leaving cruise first ends it as missed.
 	 */
-	forceRaider(bearing: EncounterBearing = "behind", inS = 1, rangeKm = 30) {
+	forceRaider(
+		bearing: EncounterBearing = "behind",
+		inS = 1,
+		rangeKm = 30,
+		asks = false,
+	) {
 		const record = this.world.system.record;
 		this.leg.encounter = forceEncounter(
 			this.slotOperational,
@@ -16064,6 +16120,7 @@ class Game {
 			bearing,
 			this.world.gameTime + inS,
 			rangeKm,
+			asks,
 		);
 	}
 

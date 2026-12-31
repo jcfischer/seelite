@@ -19,6 +19,12 @@ export const LINE_S_PER_CHAR = 0.06;
 export const WARNING_HOLD_S = 4;
 /** The share of honest ships that will not name their cargo (T16). */
 export const CARGO_DECLINE_SHARE = 0.25;
+/** The share of raiders that ask for cargo before they try for a lock (T37). */
+export const RAIDER_DEMAND_SHARE = 0.5;
+/** How long a raider waits for an answer, game seconds (T37). */
+export const RAIDER_DEMAND_WAIT_S = 12;
+/** The smallest lot a raider is offered, tonnes (T37). */
+export const RAIDER_DEMAND_MIN_T = 5;
 /** How many ordinary ships keep what they were asked, for the session (T13). */
 export const SHIPS_KEPT = 16;
 /** How many missed callers are kept, one row for each. */
@@ -105,6 +111,10 @@ export type ConversationEffect =
 			readonly kind: "remember";
 			readonly as: "kindness" | "refusal" | "told";
 	  }
+	| DemandReply;
+
+/** What the pilot can answer a raider that asks for cargo (T37). */
+export type DemandReply =
 	| { readonly kind: "refuse-demand" }
 	| { readonly kind: "give-cargo" }
 	| { readonly kind: "bluff" };
@@ -611,12 +621,25 @@ export function ignore(comms: Comms, partyId: string): Turn {
 	return miss(comms, call ? [call] : []);
 }
 
-/** A raider's demand opens at once, ahead of the calls that wait (T6, T7). During a warning there is none (T37). */
+/**
+ * A raider's demand opens at once, ahead of the calls that wait (T6, T7), with
+ * its replies beside it. During a warning there is none (T37). What the pilot
+ * told this raider before is forgotten, so every demand has all its replies.
+ */
 export function demand(comms: Comms, raider: Caller): Turn {
 	if (isHeld(comms)) return turn(comms);
 	const closed = finish(comms, "demand", { by: "ship", text: "Call ended." });
-	return { ...closed, comms: begin(closed.comms, raider) };
+	const { id } = raider.speaker.party;
+	const ships = new Map(
+		[...closed.comms.ships].filter(([other]) => other !== id),
+	);
+	const asking = begin({ ...closed.comms, ships }, raider);
+	return { ...closed, comms: nextLine(asking) };
 }
+
+/** The speaker says one last line and is gone (T7). */
+export const speakerEnds = (comms: Comms, text: string): Turn =>
+	finish(comms, "speaker", { by: "speaker", text });
 
 /** The pilot ends the call (T7). */
 export const hangUp = (comms: Comms): Turn =>
