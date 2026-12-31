@@ -1,3 +1,4 @@
+import { waitForYardCommit } from "./lib/await-yard.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { flyToFreighter } from "./lib/beacon-flight.mjs";
 import { installDestinationHooks } from "./lib/destination-hooks.mjs";
@@ -178,6 +179,7 @@ async function buyScanner(page) {
 	);
 	await page.locator(`[data-outfit-candidate="${candidate.id}"]`).click();
 	await page.locator('[data-live-station-action="buy-module"]').click();
+	await waitForYardCommit(page);
 	await settle(page);
 	requireStep(
 		"the bought scanner is fitted",

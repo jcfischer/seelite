@@ -3104,7 +3104,6 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationConsoleAvailabilityKey = "";
-	yardManufacture = false;
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -21775,7 +21774,7 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): ConsoleInput {
 		return {
-			manufacture: this.yardManufacture,
+			manufacture: true,
 			yardLocation: { seed: this.world.seed, galaxyIndex: context.galaxyIndex },
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),

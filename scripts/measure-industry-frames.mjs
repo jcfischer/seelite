@@ -69,7 +69,6 @@ async function block(browser, refineries) {
 			g.industryPolicy = active
 				? { freight: true, manufacture: true, recovery: true }
 				: undefined;
-			g.yardManufacture = active;
 			g.world.gameTime = f.before.gameTime;
 			advanceSystem(g.world.system, g.world.gameTime);
 			g.clearTrafficPresentation();

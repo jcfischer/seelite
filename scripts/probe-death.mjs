@@ -398,14 +398,6 @@ const openArm = async (label) => {
 // Arms 3 and 5: a death restores the commander as it launched (#660 D1, node
 // #702), at the cost of how it ended (#660 D2, D6, node #704).
 // ---------------------------------------------------------------------------
-// The game's own path for every step but the funds: a dock by the protocol,
-// the pod, a docking computer and two tonnes of Food bought at that station's
-// till (`transactStation`, as `probe-save.mjs` reaches it) and carried to
-// `live` by the debounce, a launch by the game's own `launch`, a leg, then
-// the death. The funds are a fixture — a new commander's 100 Cr does not buy
-// a pod. The undock flush is what writes the checkpoint the reload boots, so
-// the launch credits come back and the ship wakes at that station; what else
-// comes back is the death's cause's.
 
 const POD_FUNDS = 2777;
 const FITTED = ["Docking Computer", "Escape Pod"];
@@ -417,9 +409,8 @@ const dockBuyLaunch = async (p, label) => {
 	await marketInService(p);
 	const docked = await p.evaluate(
 		async ({ funds, fitted }) => {
-			const { legacyModule, moduleRow, equipmentNames } = await import(
-				"/src/loadout.ts"
-			);
+			const { freeSlot, legacyModule, moduleRow, equipmentNames } =
+				await import("/src/loadout.ts");
 
 			const g = window.__seelite;
 			if (!g.saveStore) return { store: false };
@@ -439,8 +430,6 @@ const dockBuyLaunch = async (p, label) => {
 				arrival?.commander?.ladders?.visited?.[galaxy]?.stations?.includes(
 					station,
 				) ?? false;
-			// The purchases, at the till: the till takes each price and fits it,
-			// and the adopt point marks the save dirty for the debounce.
 			const funded =
 				funds +
 				fitted.reduce(
@@ -452,16 +441,34 @@ const dockBuyLaunch = async (p, label) => {
 				g,
 				{ credits: funded },
 			);
-			const bought = [
-				...fitted.map((equipment) =>
-					g.transactStation({ type: "buy-equipment", equipment }),
-				),
+			const { outfittingScreen } = await import("/src/outfitting.ts");
+			const { moduleKey } = await import("/src/module-stock.ts");
+			const bought = [];
+			for (const equipment of fitted) {
+				const { hull, loadout } = g.commander;
+				const module = legacyModule(hull, equipment);
+				const slot = freeSlot(loadout, hull, module);
+				const input = g.consoleInput(g.dockedStationContext());
+				const { action, offer } = outfittingScreen(
+					input,
+					slot.key,
+					"stock:" + moduleKey(moduleRow(module)),
+				);
+				if (!offer?.accepted)
+					throw Error(equipment + " refused: " + offer?.reason);
+				bought.push(g.transactStation(action));
+				while (g.stationCommits.isSaving("yard"))
+					await new Promise(requestAnimationFrame);
+				if (g.commander.loadout[slot.key]?.module !== module.module)
+					throw Error(g.stationConsoleMessage);
+			}
+			bought.push(
 				g.transactStation({
 					type: "buy-commodity",
 					commodity: "Food",
 					quantity: 2,
 				}),
-			];
+			);
 			const credits = g.commander.credits;
 			await new Promise((resolve) =>
 				setTimeout(resolve, g.save.debounceMs + 200),

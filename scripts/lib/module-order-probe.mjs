@@ -32,6 +32,8 @@ export async function moduleOrderProbe(browser, origin, check) {
 			dockedAt: station,
 		};
 		commander.state.credits = 100000;
+		const { threshold } = await import("/src/ladder.ts");
+		commander.ladders.banked.exploration = threshold("exploration", 1);
 		let world = newWorld(g.world.seed);
 		for (const good of ["Alloys", "Computers"])
 			world = commitFreight(world, 0, undefined, {
@@ -50,12 +52,9 @@ export async function moduleOrderProbe(browser, origin, check) {
 	await bootedGame(page);
 	const fixture = await page.evaluate(async () => {
 		const g = window.__seelite;
-		const { TOP_RUNGS } = await import("/src/ladder.ts");
 		const { outfittingScreen } = await import("/src/outfitting.ts");
 		cancelAnimationFrame(g.animationFrame);
 		g.clockHeld = true;
-		g.yardManufacture = true;
-		g.rungs = () => TOP_RUNGS;
 		g.setHeadLook("forward");
 		g.stationConsoleRevision++;
 		g.updateCockpit();

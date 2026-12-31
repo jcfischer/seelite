@@ -13,6 +13,7 @@
  * read off the page's own modules, never restated here. What is typed in is
  * the scenario: 100,000 Cr and 20 t of Food, which the checks then read back.
  */
+import { waitForYardCommit } from "./lib/await-yard.mjs";
 import { mkdirSync } from "node:fs";
 import {
 	bootedGame,
@@ -270,6 +271,7 @@ try {
 			'[data-live-hull-row="interceptor"] [data-live-station-action="buy-hull"]',
 		)
 		.click();
+	await waitForYardCommit(page);
 	const bought = await flownState(page);
 	const expected = await page.evaluate(async () => {
 		const H = await import("/src/hull.ts");

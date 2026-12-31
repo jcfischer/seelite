@@ -32,11 +32,14 @@ export async function yardDepositProbe(page, check, out) {
 			3.5,
 			money.fromNumber(31),
 		);
-		const commander = {
+		const { freighterPilot } = await import(
+			"/scripts/lib/commander-fixture.ts"
+		);
+		const commander = freighterPilot({
 			...record,
 			state: withAccount(record.state, account),
 			dockedAt: carrierKey(home.r.index, home.s.localCarrierId),
-		};
+		});
 		await g.save.backend.writeMany(
 			g.save.defaultSlot,
 			["live", "lastDocked"],
@@ -53,9 +56,7 @@ export async function yardDepositProbe(page, check, out) {
 	const openTab = async () => {
 		await page.evaluate(async () => {
 			const g = window.__seelite;
-			const { TOP_RUNGS } = await import("/src/ladder.ts");
-			g.yardManufacture = true;
-			g.rungs = () => TOP_RUNGS;
+
 			g.stationConsoleTab = "Shipyard";
 			g.stationConsoleRevision++;
 			g.updateCockpit();
@@ -211,12 +212,18 @@ export async function yardDepositProbe(page, check, out) {
 			net: o.netCr,
 			materials: o.manufacture.components,
 			visible: row.querySelector("[data-live-hull-net]").textContent,
+			bill: row.querySelector("small").innerText,
 			seed: g.world.seed,
 		};
 	});
 	check(
 		"the two deliveries reduce the freighter bill on the purchase row",
 		quote.visible === quote.net.toLocaleString("en-US") + " Cr" &&
+			quote.materials.every((c) =>
+				quote.bill.includes(
+					`${c.good}: ${c.suppliedT}/${c.tonnes} t supplied, ${c.missingT} t missing`,
+				),
+			) &&
 			quote.materials.find((c) => c.good === "Alloys").suppliedT ===
 				last.deposited,
 		JSON.stringify({ station: last.station, quote }),
