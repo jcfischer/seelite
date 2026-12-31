@@ -631,7 +631,7 @@ describe("the Game's world writes", () => {
 		const bound = [
 			...INCIDENT.matchAll(/\b(?:const )?(\w+) = (\w+)\(/g),
 		].flatMap((m) => (WRITERS.includes(m[2]) ? [m[1]] : []));
-		expect(bound.sort()).toEqual(["quoted", "relayed"]);
+		expect(bound.sort()).toEqual(["current", "quoted", "relayed"]);
 		const [helper] = /^function quotedCargo\([\s\S]*?^}/m.exec(INCIDENT)!;
 		const all = (pattern: RegExp) =>
 			[...helper.matchAll(pattern)].map((m) => m[1]);
@@ -655,7 +655,7 @@ describe("the Game's world writes", () => {
 		);
 		expect(byHand).toEqual([]);
 		expect(INCIDENT).toMatch(
-			/return settleFreightAway\(\s*advanceTo\(f\.world, f\.now,/,
+			/const current = advanceTo\(f\.world, f\.now, undefined, allowed\);\s*return f\.lazyFreight \? current : settleFreightAway\(current, f\.record\);/,
 		);
 		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});
