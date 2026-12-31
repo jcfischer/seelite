@@ -17,6 +17,7 @@ import { add, length, sub, v3 } from "../src/vec3";
 import { advanceTo, parseWorld, serializeWorld } from "../src/world-state";
 import { arrival } from "./helpers/trap-case";
 import { attackedGame, binding, DT, record } from "./lib/attack-game";
+import { quietCommsHost } from "./lib/quiet-comms-host";
 
 /** https://github.com/jcfischer/seelite/issues/1452 */
 const beacon = lostFreighterId(record.index);
@@ -66,25 +67,19 @@ async function flight(mode: TrapMode, state: Record<string, unknown> = {}) {
 		},
 	});
 	const { game } = flown;
-	game.comms = new CommsControl({
-		gameTime: () => game.world.gameTime,
-		fitted: () => game.radioFitted,
-		inFlight: () => game.radioOpen(),
-		onScreen: () => true,
-		missileIncoming: () => false,
-		who: (id): Presence => game.commsPresence(id),
-		targetId: () => game.targetId,
-		target: () => (game.targetId ? game.hailTarget(game.targetId) : null),
-		reach: (id) => game.reachParty(id),
-		facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
-		requestDocking: () => "",
-		offerAid: () => "",
-		answerDemand: () => "",
-		hearReport: () => {},
-		shipSays: () => {},
-		tone: (sound) =>
-			sound === "distress" ? game.soundDistress() : game.consoleNotify(),
-	});
+	game.comms = new CommsControl(
+		quietCommsHost({
+			gameTime: () => game.world.gameTime,
+			fitted: () => game.radioFitted,
+			inFlight: () => game.radioOpen(),
+			who: (id): Presence => game.commsPresence(id),
+			targetId: () => game.targetId,
+			target: () => (game.targetId ? game.hailTarget(game.targetId) : null),
+			reach: (id) => game.reachParty(id),
+			tone: (sound) =>
+				sound === "distress" ? game.soundDistress() : game.consoleNotify(),
+		}),
+	);
 	const steps = (seconds: number) => {
 		for (let s = 0; s < seconds; s += 0.5) {
 			game.world.gameTime += 0.5;

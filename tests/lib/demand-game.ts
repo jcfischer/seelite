@@ -13,6 +13,7 @@ import { add, scale, v3 } from "../../src/vec3";
 import { idleWitchspace } from "../../src/witchspace";
 import { newWorld } from "../../src/world-state";
 import { loadGame } from "./relay-game";
+import { quietCommsHost } from "./quiet-comms-host";
 
 export const DT = 1 / 20;
 const nothing = () => {};
@@ -125,26 +126,20 @@ export async function demandGame(
 			...over.state,
 		},
 	);
-	const radio = new CommsControl({
-		gameTime: () => world.gameTime,
-		fitted: () => true,
-		inFlight: () => true,
-		onScreen: () => glass.onScreen,
-		missileIncoming: () => glass.missile,
-		who: (id): Presence => game.commsPresence(id),
-		targetId: () => null,
-		target: () => null,
-		reach: (id) => game.reachParty(id),
-		facts: (party) => game.talkFacts(party),
-		requestDocking: () => "",
-		offerAid: () => "",
-		answerDemand: (reply) => game.answerDemand(reply),
-		hearReport: nothing,
-		shipSays: nothing,
-		tone: () => {
-			heard.tones += 1;
-		},
-	});
+	const radio = new CommsControl(
+		quietCommsHost({
+			gameTime: () => world.gameTime,
+			onScreen: () => glass.onScreen,
+			missileIncoming: () => glass.missile,
+			who: (id): Presence => game.commsPresence(id),
+			reach: (id) => game.reachParty(id),
+			facts: (party) => game.talkFacts(party),
+			answerDemand: (reply) => game.answerDemand(reply),
+			tone: () => {
+				heard.tones += 1;
+			},
+		}),
+	);
 	game.comms = radio;
 	const step = (seconds: number) => {
 		for (let i = 0; i < Math.round(seconds / DT); i++) {
