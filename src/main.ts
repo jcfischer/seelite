@@ -10764,14 +10764,11 @@ class Game {
 				1,
 				Math.round((800 * frames.radar.heightKm) / frames.radar.widthKm),
 			),
+			redraw: () => this.paintScannerBackground(),
 		});
 		this.cockpit.scannerCtx = scannerFace.ctx;
 		this.cockpit.scannerTexture = scannerFace.texture;
 		this.paintScannerBackground();
-		gpuSources.keepDrawn(scannerFace.texture, () => {
-			if (this.cockpit.scannerTexture === scannerFace.texture)
-				this.paintScannerBackground();
-		});
 		this.cockpit.text.root.add(scannerFace.mount);
 		const makeInstrument = (
 			name: string,
@@ -10783,11 +10780,11 @@ class Game {
 				name,
 				width: 512,
 				height: Math.max(1, Math.round((512 * frame.heightKm) / frame.widthKm)),
+				redraw: () => {
+					this.cockpit.instrumentKey = "";
+				},
 			});
 			mount.name = mountName;
-			gpuSources.keepDrawn(texture, () => {
-				this.cockpit.instrumentKey = "";
-			});
 			this.cockpit.text.root.add(mount);
 			return { ctx, texture, primaryText: "", secondaryText: new TextRaster() };
 		};

@@ -85,11 +85,13 @@ export function cockpitCanvasFace({
 	name,
 	width,
 	height,
+	redraw,
 }: {
 	frame: ScreenFrame;
 	name: string;
 	width?: number;
 	height?: number;
+	redraw?: () => void;
 }) {
 	const size = textSurfaceSize(frame);
 	const canvas = document.createElement("canvas");
@@ -97,9 +99,13 @@ export function cockpitCanvasFace({
 	canvas.height = height ?? size.height;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("Cockpit text requires a 2D canvas");
-	const texture = canvasTexture(canvas, () => {
-		made.key = "";
-	});
+	const texture = canvasTexture(
+		canvas,
+		redraw ??
+			(() => {
+				made.key = "";
+			}),
+	);
 	texture.colorSpace = THREE.SRGBColorSpace;
 	const mount = screenMount(frame);
 	mount.name = `${name}-mount`;

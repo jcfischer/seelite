@@ -15,7 +15,7 @@ gets a new WebGL context, and three uploads every texture again. The decoded
 transparent black, so a hull whose colour comes from an image turns black.
 
 Killing that process in a private WebKit view reproduces the report, from the
-intro through the dock to the look back at the station. **Not proven:** that the
+opening through the dock to the look back at the station. **Not proven:** that the
 process dies on the iPad, and why. Memory is a guess; the figures are below.
 
 An ordinary context loss had a smaller fault of its own: what was drawn once or
@@ -50,7 +50,9 @@ a plain grey stand-in, and a line asks the player to reload.
 
 **Requests.** The shared images and lightmaps are files of the bundle, served with
 an immutable cache header. Offline, they come from the browser's cache; if it has
-dropped them, the line above is shown.
+dropped a shared image, the line above is shown. A lightmap that cannot be read
+again leaves the yard without its work lights, as at a boot, and only the console
+says so.
 
 **A wait that never ended.** `compile-when-ready.ts` polled the programs of the lost
 context. Those threw out of the timer or never reported ready, so a station held
@@ -69,7 +71,7 @@ Mean brightness of the frame, out of 255, in WebKit on a Mac:
 | Outpost | 18.0 | 6.5 | 18.0 |
 | Cockpit | 15.1 | 8.7 | 15.0 |
 
-- **The reported session.** Intro, dock, kill, launch, look back: 13.8, where the
+- **The reported session.** Opening, dock, kill, launch, look back: 13.8, where the
   old build gave 0.6. A second kill in flight: 13.8. After a reload: 14.1.
 - **A context loss during the restore** ends lit (13.8).
 - **A second kill within a second** makes WebKit end the page itself, in the old
@@ -90,7 +92,7 @@ comes back about 3 s after that, over a plain sky.
 Measured in WebKit at an iPad Pro's size (2732 by 2048 pixels, quality high), in MB,
 from the sizes the game asks for:
 
-| | Start screen | Intro, first shot | Intro, docking | Docked |
+| | Start screen | Opening, first shot | Opening, docking | Docked |
 | --- | --- | --- | --- | --- |
 | Textures and targets | 260 | 314 | 442 | 628 |
 | Depth and other buffers | 44 | 68 | 100 | 116 |

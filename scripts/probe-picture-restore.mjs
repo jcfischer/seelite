@@ -83,21 +83,26 @@ const result = await page.evaluate(async () => {
 			sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
 		return sum / (data.length / 4);
 	};
-	const sources = () => {
+	const drawnTextures = () => {
 		const found = new Set();
 		for (const { scene } of g.layerLights)
 			scene.traverse((o) => {
 				for (const material of [o.material ?? []].flat())
 					for (const value of Object.values(material))
-						if (
-							value?.isTexture &&
-							(value.source.data instanceof ImageBitmap ||
-								value.source.data instanceof HTMLCanvasElement)
-						)
-							found.add(value.source);
+						if (value?.isTexture) found.add(value);
 			});
 		return [...found];
 	};
+	const sources = () => [
+		...new Set(
+			drawnTextures()
+				.map((texture) => texture.source)
+				.filter(
+					({ data }) =>
+						data instanceof ImageBitmap || data instanceof HTMLCanvasElement,
+				),
+		),
+	];
 	const blank = ({ data }) => {
 		if (!data) return true;
 		ctx.clearRect(0, 0, small.width, small.height);
@@ -107,15 +112,7 @@ const result = await page.evaluate(async () => {
 			.data.some((v) => v);
 	};
 	const context = g.renderer.getContext();
-	const lightmaps = new Set();
-	const findLightmaps = () => {
-		for (const { scene } of g.layerLights)
-			scene.traverse((o) => {
-				for (const material of [o.material ?? []].flat())
-					if (material.lightMap?.userData.streamed)
-						lightmaps.add(material.lightMap);
-			});
-	};
+	let lightmaps = [];
 	const emptyLightmaps = () => {
 		const gl = context;
 		const target = gl.createFramebuffer();
@@ -163,7 +160,7 @@ const result = await page.evaluate(async () => {
 
 	await hold();
 	const before = brightness();
-	findLightmaps();
+	lightmaps = drawnTextures().filter((t) => t.userData.streamed);
 	const emptyBefore = emptyLightmaps();
 	const kept = sources().filter((s) => !blank(s));
 	const nothing = await createImageBitmap(new ImageData(4, 4));
@@ -194,7 +191,7 @@ const result = await page.evaluate(async () => {
 		);
 	await frames(30);
 	return {
-		lightmaps: lightmaps.size,
+		lightmaps: lightmaps.length,
 		emptyBefore,
 		emptyDamaged,
 		emptyAfter: emptyLightmaps(),
