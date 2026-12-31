@@ -11,7 +11,7 @@
  * Every figure is read off the page's own modules (`/src/ladder.ts`), never
  * restated here. Every assertion about the glass reads rendered text.
  */
-import { waitForYardCommit } from "./lib/await-yard.mjs";
+import { clickYardOrder } from "./lib/await-yard.mjs";
 import { mkdirSync } from "node:fs";
 import {
 	bootedGame,
@@ -200,8 +200,7 @@ try {
 		"reaching the rung enables the selected purchase",
 		(await buy.count()) === 1,
 	);
-	await buy.click();
-	await waitForYardCommit(page);
+	await clickYardOrder(page, buy);
 	check(
 		"purchase reaches the slot and leaves the displaced module in the hold",
 		await page.evaluate(async () => {
@@ -227,8 +226,10 @@ try {
 	});
 	await page.locator('[data-outfit-slot="h2"]').click();
 	await pulse.click();
-	await preview.locator('[data-live-station-action="buy-module"]').click();
-	await waitForYardCommit(page);
+	await clickYardOrder(
+		page,
+		preview.locator('[data-live-station-action="buy-module"]'),
+	);
 	check(
 		"a second pulse fits the selected second hardpoint",
 		await page.evaluate(

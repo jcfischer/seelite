@@ -1,7 +1,7 @@
 /** Slot selection, truthful pre-purchase comparison, removal and resale in the
  * live cockpit. Arithmetic and save-version rejection are headless tests.
  * default-layout probe (#381 D11): Enter activates the focused slot. */
-import { waitForYardCommit } from "./lib/await-yard.mjs";
+import { clickYardOrder } from "./lib/await-yard.mjs";
 import { mkdirSync } from "node:fs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { moduleOrderProbe } from "./lib/module-order-probe.mjs";
@@ -300,8 +300,10 @@ try {
 	const expected = await page.evaluate(
 		() => window.__seelite.stationConsoleCache.outfitting.after,
 	);
-	await preview.locator('[data-live-station-action="buy-module"]').click();
-	await waitForYardCommit(page);
+	await clickYardOrder(
+		page,
+		preview.locator('[data-live-station-action="buy-module"]'),
+	);
 	check(
 		"the fit matches the shown preview and retains purchase cost",
 		await page.evaluate(async (expected) => {

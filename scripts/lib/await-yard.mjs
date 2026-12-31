@@ -1,4 +1,5 @@
-export async function waitForYardCommit(page) {
+export async function clickYardOrder(page, button) {
+	await button.click();
 	await page.waitForFunction(() => {
 		const g = window.__seelite;
 		if (g.stationCommits.pending) return false;
