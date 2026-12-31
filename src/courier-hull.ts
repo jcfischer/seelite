@@ -20,9 +20,9 @@
  * cast no shadow and are left out of the reduced levels.
  */
 import * as THREE from "three";
+import { COURIER_PAINT_ROUGHNESS } from "./hull-livery";
 import {
 	AUTHORED_ALLOY_MATERIAL,
-	AUTHORED_ALLOY_ROUGHNESS,
 	authoredHullLoader,
 	createAuthoredHullBuilder,
 } from "./authored-hull";
@@ -91,7 +91,7 @@ export const COURIER_NOZZLES_M = {
 /** The courier study material whose roughness the game raises (#843); the
  *  floor is `authored-hull.ts`'s, shared with the tug. */
 export const COURIER_ALLOY_MATERIAL = AUTHORED_ALLOY_MATERIAL;
-export const COURIER_ALLOY_ROUGHNESS = AUTHORED_ALLOY_ROUGHNESS;
+export const COURIER_ALLOY_ROUGHNESS = COURIER_PAINT_ROUGHNESS;
 export const COURIER_NORMAL_STRENGTH = 0.15;
 
 /**

@@ -22,6 +22,7 @@
  * the vent throats are placed on the approved metal.
  */
 import * as THREE from "three";
+import { applyHullLivery } from "./hull-livery";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
@@ -188,9 +189,11 @@ export async function createAuthoredHullBuilder(
 				if (m instanceof THREE.MeshStandardMaterial) materials.add(m);
 	});
 	fitLampsToCeiling(materials);
-	for (const m of materials)
+	for (const m of materials) {
+		if (design.hull === "courier") applyHullLivery(m, "courier");
 		if (m.name === AUTHORED_ALLOY_MATERIAL)
 			m.roughness = Math.max(m.roughness, AUTHORED_ALLOY_ROUGHNESS);
+	}
 	template.name = design.levelNames.full;
 	template.traverse((o) => {
 		if (!(o instanceof THREE.Mesh)) return;
