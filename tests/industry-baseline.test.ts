@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { accountOf } from "../src/commodity-pools";
-import { dispatchFreight } from "../src/load-freight";
+import { dispatchFreight, loseFreight } from "../src/load-freight";
+import { freightLoadId, type FreightState } from "../src/freight-state";
 import { emptyLadderRecord, rungsOf } from "../src/ladder";
 import {
+	MARKET_PERIOD_MIN,
 	marketRow,
 	marketStationOf,
 	QUANTITY_CAP,
@@ -11,7 +13,8 @@ import {
 } from "../src/market";
 import { newCommanderRecord } from "../src/save-envelope";
 import { transactAtStation, type ConsoleInput } from "../src/station-commerce";
-import { recoveryDue, RECOVERY_HALF_LIFE_S } from "../src/stock-recovery";
+import { recoveryDue } from "../src/stock-recovery";
+import { FreighterIncident } from "../src/freighter-incident";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -29,7 +32,7 @@ import { freightVoyage } from "./helpers/freight-voyage";
 const off = { freight: true, manufacture: false };
 const on = { ...off, recovery: true };
 const yard = { ...on, manufacture: true };
-const P = RECOVERY_HALF_LIFE_S;
+const P = MARKET_PERIOD_MIN * 60;
 const fixture = freightVoyage();
 const { record, galaxy, voyage, before } = fixture;
 const port = voyage.from;
@@ -79,6 +82,54 @@ test("disabled freight writes the same bytes as before", () => {
 	expect(JSON.stringify(wire)).not.toMatch(/"recover(ing|y)"/);
 });
 
+test("the live clock hands on a recovery only once a whole unit has moved", () => {
+	const world = dispatched(on);
+	const incident = new FreighterIncident(
+		{ isSaving: () => false, run: () => null },
+		{ adopt: () => {}, say: () => {}, repaint: () => {} },
+	);
+	const at = (now: number) =>
+		incident.advance({
+			world,
+			now,
+			record,
+			lazyFreight: true,
+			shipPos: { x: 1e12, y: 0, z: 0 },
+			engaged: new Set(),
+			actors: [],
+		});
+	expect(at(world.gameTime)).toBeNull();
+	expect(at(world.gameTime + 2)).toBeNull();
+	expect(row(at(world.gameTime + P)!)!.goods[good]).toBe(
+		Math.ceil(shipped / 2 - 0.5),
+	);
+});
+
+test("a later movement adds to what is left of the earlier one", () => {
+	const traded = commitFreight(later(dispatched(on), 1), 0, undefined, {
+		kind: "trade",
+		station: port,
+		good,
+		units: 4,
+	}).world;
+	expect(row(traded)!.goods[good]).toBe(Math.ceil(shipped / 2 + 4 - 0.5));
+	expect(row(later(traded, 1))!.goods[good]).toBe(
+		Math.ceil(shipped / 4 + 2 - 0.5),
+	);
+});
+
+test("one port can settle while another still recovers", () => {
+	const both = commitFreight(dispatched(on), 0, undefined, {
+		kind: "trade",
+		station: voyage.to,
+		good: "Food",
+		units: 1,
+	}).world;
+	const after = later(both, 1.5);
+	expect(row(after, voyage.to)?.goods.Food).toBeUndefined();
+	expect(row(after)!.goods[good]).toBeLessThan(0);
+});
+
 test("reads, small ticks and reloads agree with one long step", () => {
 	const start = dispatched(on);
 	const end = start.gameTime + 3 * P;
@@ -97,6 +148,15 @@ test("reads, small ticks and reloads agree with one long step", () => {
 	);
 	expect(recoveryDue(half.galaxies[0].freight, half.gameTime)).toBe(false);
 	expect(recoveryDue(half.galaxies[0].freight, end)).toBe(true);
+});
+
+test("a clock step with the switch off never turns recovery on", () => {
+	const world = dispatched(off);
+	const stepped = advanceTo(world, world.gameTime + P, undefined, undefined, {
+		policy: off,
+		onStep: () => {},
+	});
+	expect(stepped.galaxies[0].freight).toBe(world.galaxies[0].freight!);
 });
 
 test("a save made before recovery was enabled recovers from then, not from the shipment", () => {
@@ -149,6 +209,66 @@ describe("a port with no traffic", () => {
 		wire.galaxies[0].freight.stations[port].recovery.Food.units = -65;
 		expect(() => parseWorld(wire)).toThrow(/out of order or range/);
 	});
+});
+
+const load = () => dispatched(on).galaxies[0].freight!.loads[0];
+const receive = (world: WorldState) =>
+	commitFreight(world, 0, undefined, {
+		kind: "receive",
+		id: freightLoadId(load()),
+		station: voyage.to,
+		completedAtS: voyage.arrivalAtS,
+	}).world;
+
+test("a delivery booked late matches one booked on docking", () => {
+	const eager = receive(advanceTo(dispatched(on), voyage.arrivalAtS));
+	const at = voyage.arrivalAtS + 2 * P;
+	const late = receive(advanceTo(dispatched(on), at));
+	const delivered = row(late, voyage.to)!.goods;
+	expect(delivered).toEqual(row(advanceTo(eager, at), voyage.to)!.goods);
+	expect(delivered[good]).toBe(Math.ceil(-shipped / 4 - 0.5));
+});
+
+test("recovered cargo joins the port's surplus and drains from then", () => {
+	const lost = loseFreight(dispatched(on), 0, voyage, {
+		causeKind: "weapons",
+		actorId: "raider",
+		playerRole: "none",
+	}).world;
+	const returned = commitFreight(lost, 0, undefined, {
+		kind: "recover",
+		id: freightLoadId(load()),
+		good,
+		units: 8,
+		station: voyage.to,
+	}).world;
+	expect(row(returned, voyage.to)!.goods[good]).toBe(8);
+	expect(row(reload(later(returned, 1)), voyage.to)!.goods[good]).toBe(4);
+});
+
+test("a save with a damaged recovery record is refused", () => {
+	const refusal = (damage: (freight: FreightState) => void) => {
+		const world = JSON.parse(JSON.stringify(serializeWorld(dispatched(on))));
+		damage(world.galaxies[0].freight);
+		return () => parseWorld(world);
+	};
+	const anchor = row(dispatched(on))!.recovery![good];
+	expect(anchor.units).toBe(shipped);
+	expect(
+		refusal((f) => {
+			Object.assign(f, { recovering: false });
+		}),
+	).toThrow(/recovering is not a switch/);
+	expect(
+		refusal((f) => {
+			f.stations[port].recovery!.Unobtainium = anchor;
+		}),
+	).toThrow(/Unobtainium is not a commodity/);
+	expect(
+		refusal((f) => {
+			f.stations[port].recovery![good].atS = 1e12;
+		}),
+	).toThrow(/recovery time/);
 });
 
 test("an immediate buy and sell pays the ordinary spread and leaves no goods behind", () => {
