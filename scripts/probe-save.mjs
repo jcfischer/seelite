@@ -1486,6 +1486,25 @@ try {
 			],
 			receipts: [],
 		});
+		const { rememberContact } = await import("/src/incident-memory.ts");
+		const { stationRemembers } = await import("/src/known-people.ts");
+		const { remarkOf } = await import("/src/meeting.ts");
+		const { carrierKey } = await import("/src/carrier-key.ts");
+		const [remembered] = save.world.galaxies[0].missingShipments;
+		save.world = rememberContact(save.world, 0, remembered, {
+			lastAtS: save.world.gameTime,
+			remarks: [remarkOf("tip-declined", save.world.gameTime)],
+		});
+		const { system, to } = candidate;
+		const { localCarrierId } = generateContents(
+			galaxy.systems[system],
+		).stations.find((s) => s.id === to);
+		save.world = stationRemembers(
+			save.world,
+			0,
+			carrierKey(system, localCarrierId),
+			remarkOf("cargo-returned", save.world.gameTime, candidate.good),
+		);
 		const { shipmentHandoffs } = await import(
 			"/src/missing-shipment-handoff.ts"
 		);
@@ -1501,6 +1520,7 @@ try {
 			oldPlayable,
 			reports,
 			expected: parseSave(blob).world.galaxies[0].missingShipments,
+			people: parseSave(blob).world.galaxies[0].knownPeople,
 		};
 	});
 	await metaPage.reload({ waitUntil: "load" });
@@ -1509,6 +1529,10 @@ try {
 		fault: window.__seelite.saveFault,
 		incidents:
 			window.__seelite.saveEnvelope().world.galaxies[0].missingShipments,
+		people: window.__seelite.saveEnvelope().world.galaxies[0].knownPeople,
+		met: window.__seelite.commsPage
+			.read()
+			.groups.flatMap(({ rows }) => rows.map(({ party }) => party.name)),
 		reports: window.__seelite.requestsView().handoffs.flatMap((r) => r.lines),
 	}));
 	check(
@@ -1524,6 +1548,16 @@ try {
 			JSON.stringify(shipmentReload.reports) ===
 				JSON.stringify(shipment.reports),
 		JSON.stringify(shipmentReload),
+	);
+	check(
+		"a survivor's last conversation and refusal, and a station that got its cargo back, reload from IndexedDB",
+		shipmentReload.people?.length === 1 &&
+			JSON.stringify(shipmentReload.people) ===
+				JSON.stringify(shipment.people) &&
+			shipmentReload.incidents[0].memory.contacts[0].remarks[0].topic ===
+				"tip-declined" &&
+			shipmentReload.met.some((name) => name.startsWith("Survivor of the ")),
+		JSON.stringify({ people: shipmentReload.people, met: shipmentReload.met }),
 	);
 	await metaPage.evaluate(() => {
 		window.__seelite.setHeadLook("left");

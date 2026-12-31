@@ -167,9 +167,10 @@ export const passageOpen = (row: Row) =>
 
 /** Whether somebody the pilot helped can still pass on a tip. */
 export const mayStillTip = ({ memory }: Row, at: number): boolean =>
+	memory !== undefined &&
 	[
-		...(memory?.facts.filter((f) => f.id === "introduction") ?? []),
-		...(memory?.receipts ?? []),
+		...memory.facts.filter((f) => f.id === "introduction"),
+		...memory.receipts,
 	].some(({ atS }) => at - atS < DERELICT_SALVAGER_S);
 
 const owesSomething = (row: Row, at: number) =>

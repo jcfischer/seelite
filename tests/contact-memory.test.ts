@@ -9,6 +9,8 @@ import {
 } from "../src/conversation";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import { handOverEnvelope, holdingsAfterDeath } from "../src/holdings";
+import { rememberIncident } from "../src/incident-memory";
+import { mayStillTip } from "../src/incident-time";
 import { COURIER, visitStation } from "../src/incident-reports";
 import {
 	type KnownPerson,
@@ -1000,6 +1002,9 @@ describe("the save", () => {
 		["ashore nowhere", { ashore: { ...place, stationId: "x" } }, "no station"],
 		["resting on no fact", { fact: "nothing" }, "inconsistent record"],
 		["with an unknown field", { mood: 1 }, "inconsistent record"],
+		["without a name", { name: "", ashore: undefined }, "inconsistent record"],
+		["met before the fact", { atS: 1 }, "inconsistent record"],
+		["met later", { atS: future }, "inconsistent record"],
 	])("refuses a contact %s", (_, over, fault) => {
 		expect(contact({})).not.toThrow();
 		expect(contact(over)).toThrow(fault);
@@ -1015,6 +1020,89 @@ describe("the save", () => {
 		memory.contacts[0].name = "Somebody else";
 		expect(() => reload(t)).toThrow("inconsistent record");
 	});
+});
+
+describe("what an incident already remembers of a person", () => {
+	const spoken = () => {
+		const s = structuredClone(letDown());
+		const memory = s.world.galaxies[0].missingShipments[0].memory!;
+		const [fact] = memory.facts;
+		memory.contacts.unshift({ name: "Mara", fact: fact.id, atS: fact.atS });
+		return talk(later(s), SURVIVOR);
+	};
+	const memoryOf = (s: SaveEnvelope) =>
+		s.world.galaxies[0].missingShipments[0].memory!;
+	type Contact = ReturnType<typeof memoryOf>["contacts"][number];
+	const change = (over: Partial<Contact>) => () => {
+		const s = later(spoken());
+		const memory = memoryOf(s);
+		return rememberIncident(s.world, 0, ID, {
+			...memory,
+			contacts: memory.contacts.map((c) =>
+				c.name === "Mara" ? c : { ...c, ...over },
+			),
+		});
+	};
+
+	test("is changed for that person alone", () => {
+		const { contacts } = memoryOf(spoken());
+		expect(contacts.map(({ name, lastAtS }) => [name, lastAtS])).toEqual([
+			["Mara", undefined],
+			["Freighter survivor", spoken().world.gameTime],
+		]);
+	});
+
+	test("is kept: who they are, how they were met, when they last spoke and where they went", () => {
+		const s = spoken();
+		expect(change({ remarks: [] })).not.toThrow();
+		expect(change({ lastAtS: s.world.gameTime + 30 })).not.toThrow();
+		const { contacts, ...memory } = memoryOf(s);
+		const renamed = [{ ...contacts[0], name: "Mira" }, contacts[1]];
+		expect(() =>
+			rememberIncident(s.world, 0, ID, { ...memory, contacts: renamed }),
+		).toThrow();
+		expect(change({ fact: "rescue" })).toThrow();
+		expect(change({ atS: memoryOf(s).contacts[1].atS + 1 })).toThrow();
+		expect(change({ lastAtS: undefined })).toThrow();
+		expect(change({ lastAtS: s.world.gameTime - 1 })).toThrow();
+		expect(change({ ashore: undefined })).toThrow();
+		expect(change({ ashore: home })).toThrow();
+	});
+
+	test("a survivor met without a passage rests on the rescue", () => {
+		expect(memoryOf(talk(landed(), SURVIVOR)).contacts[0].fact).toBe("rescue");
+	});
+
+	test("ashore needs that person's own broken passage", () => {
+		const s = spoken();
+		const memory = memoryOf(s);
+		memory.contacts[0].ashore = home;
+		expect(() => reload(s)).toThrow("Mara: went ashore");
+		delete memory.contacts[0].ashore;
+		const [mine] = memory.promises;
+		memory.promises.push({
+			...mine,
+			id: "other",
+			subject: "Mara",
+			beneficiary: "Mara",
+			status: "settled",
+		});
+		expect(() => reload(s)).not.toThrow();
+		mine.status = "settled";
+		expect(() => reload(s)).toThrow("Freighter survivor: went ashore");
+	});
+});
+
+test("only an introduction or a deal that is fresh can still bring a tip", () => {
+	const may = (s: SaveEnvelope, at: number) =>
+		mayStillTip(s.world.galaxies[0].missingShipments[0], at);
+	const s = broughtHome();
+	const now = s.world.gameTime;
+	expect(may(s, now + DERELICT_SALVAGER_S - 1)).toBe(true);
+	expect(may(s, now + DERELICT_SALVAGER_S)).toBe(false);
+	expect(may(act(landed(), "passage-decline"), now)).toBe(false);
+	expect(may(landed(), now)).toBe(false);
+	expect(may(act(copied(), "recording-merchant"), now)).toBe(true);
 });
 
 test("the page keeps what passed between them, and a person once", () => {
