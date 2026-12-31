@@ -71,6 +71,17 @@ import {
 import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
 import { GANTRY_APERTURE_M, gantryCollisionMembers } from "./gantry-members";
+import {
+	refineryMemberPose,
+	refineryStructureMembers,
+} from "./refinery-structure-members";
+import {
+	type YardStructureForm,
+	yardMemberPose,
+	yardStructureDirection,
+	yardStructureMembers,
+	yardStructurePoint,
+} from "./yard-structure-members";
 import { SHIPYARD_PROXIES, SHIPYARD_PROXY_PACK } from "./shipyard-proxies";
 import {
 	type Bounds as GridBounds,
@@ -416,6 +427,28 @@ function tradeCoriolisProxy(): StationProxy {
 		{ x0: -0.245, x1: 0.245, y0: f, y1: 0.523, z0: -0.065, z1: 0.065 },
 	];
 
+	const plant: ProxyBox[] = [];
+	for (const x of [-1, 1])
+		for (const y of [-1, 1]) {
+			for (const z of [-1, 1]) {
+				const frame = {
+					kind: "box",
+					cx: x * 0.342,
+					cy: y * 0.356,
+					cz: z * 0.14,
+					hx: 0.017,
+					hy: 0.033,
+					hz: 0.017,
+				} as const;
+				plant.push(frame, {
+					...frame,
+					cx: x * 0.14,
+					cz: z * 0.342,
+					hx: frame.hz,
+					hz: frame.hx,
+				});
+			}
+		}
 	const VERTEX_RADIUS = 0.05;
 	const vertices: Point[] = [];
 	for (const a of [-f, f])
@@ -428,6 +461,7 @@ function tradeCoriolisProxy(): StationProxy {
 
 	return proxyOf([
 		...cutAround(solid, bayHoles("trade")),
+		...plant,
 		...vertices.map((v) => sphere(v, VERTEX_RADIUS)),
 	]);
 }
@@ -695,6 +729,27 @@ function gantryBoxes(): ProxyBox[] {
 	);
 }
 
+function yardStructureBoxes(form: YardStructureForm): ProxyBox[] {
+	return yardStructureMembers(form).map((member) => {
+		const pose = yardMemberPose(member);
+		const c = scale(yardStructurePoint(form, pose.centre), 0.001);
+		return {
+			kind: "box",
+			cx: c.x,
+			cy: c.y,
+			cz: c.z,
+			hx: member.width / 2000,
+			hy: pose.length / 2000,
+			hz: member.width / 2000,
+			axes: pose.axes.map((a) => yardStructureDirection(form, a)) as [
+				Vec3,
+				Vec3,
+				Vec3,
+			],
+		};
+	});
+}
+
 function authoredShipyardProxy(
 	form: keyof typeof SHIPYARD_PROXIES,
 ): StationProxy {
@@ -715,6 +770,7 @@ export function shipyardProxyBoxes(form: keyof typeof SHIPYARD_PROXIES): {
 	const { drum, yard } = SHIPYARD_PROXIES[form];
 	const fixed = unpack(yard);
 	if (form === "a") fixed.push(...gantryBoxes());
+	else fixed.push(...yardStructureBoxes(form));
 	return { drum: unpack(drum), yard: fixed };
 }
 
@@ -812,7 +868,22 @@ export function refineryProxyBoxes(form: keyof typeof REFINERY_PROXIES): {
 	const { rock, plant } = REFINERY_PROXIES[form];
 	return {
 		rock: unpack(rock, REFINERY_PROXY_PACK),
-		plant: unpack(plant, REFINERY_PROXY_PACK),
+		plant: [
+			...unpack(plant, REFINERY_PROXY_PACK),
+			...refineryStructureMembers(form).map((member): ProxyBox => {
+				const pose = refineryMemberPose(member);
+				return {
+					kind: "box",
+					cx: pose.centre.x / 1000,
+					cy: pose.centre.y / 1000,
+					cz: pose.centre.z / 1000,
+					hx: member.width / 2000,
+					hy: pose.length / 2000,
+					hz: member.width / 2000,
+					axes: pose.axes,
+				};
+			}),
+		],
 	};
 }
 

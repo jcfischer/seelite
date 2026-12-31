@@ -24,6 +24,7 @@ import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
 import { REFINERY_GLB_URLS } from "./model-urls";
 import { REFINERY_PAD_FRAME } from "./refinery-pad-frame";
+import { addRefineryStructure } from "./refinery-structure";
 import { sharedImagePlugin } from "./shared-image";
 import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
@@ -84,6 +85,7 @@ export function createRefineryBuilder(
 	template: THREE.Object3D,
 ) {
 	checkFrame(template);
+	addRefineryStructure(form, template);
 	// The study's lamps are brighter than the game's exposure contract allows.
 	// Normalise once, keeping their relative strengths (as the shipyards do).
 	const materials = new Set<THREE.MeshStandardMaterial>();

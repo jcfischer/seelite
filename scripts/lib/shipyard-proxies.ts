@@ -632,6 +632,7 @@ export async function fitShipyardProxies(): Promise<
 		if (only && !only.includes(form)) continue;
 		const built = buildStationForm("shipyard", form, 0x888888, 0, 0);
 		built.root.getObjectByName("gantry-truss")?.removeFromParent();
+		built.root.getObjectByName("yard-structure")?.removeFromParent();
 		const drumParts = partsOf(built.root, AUTHORED_DRUM_NAME);
 		const yardParts = partsOf(built.root, "shipyard-yard");
 		const plane = STATION_GEOMETRY.shipyard.aperturePlaneKm * 1000;
@@ -888,6 +889,7 @@ export async function fitRefineryProxies(): Promise<
 	for (const form of REFINERY_FORMS) {
 		if (only && !only.includes(form)) continue;
 		const built = buildStationForm("refinery", form, 0x888888, 0, 0);
+		built.root.getObjectByName("refinery-structure")?.removeFromParent();
 		const { rockParts, plantParts } = refineryParts(built.root);
 		keepOut = padKeepOut("refinery");
 		const rock = voxelFill(rockParts.flat(), ROCK_VOXEL_M[form]);
