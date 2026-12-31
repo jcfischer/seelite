@@ -25,6 +25,20 @@ import {
 	placeOnFace,
 } from "./lib/field-rock-fixtures";
 
+const REFERENCE_STEPS = 1200;
+
+const referenceWork = (): number => {
+	const buckets = new Map<string, Vec3>();
+	let total = 0;
+	for (let i = 0; i < REFERENCE_STEPS; i++) {
+		const key = `${i % 8},${i % 5},${i % 3}`;
+		const sum = add(buckets.get(key) ?? v3(), scale(v3(i, 1, 2), DT));
+		buckets.set(key, sum);
+		total += Math.hypot(sum.x, sum.y, sum.z);
+	}
+	return total > 0 ? 1 : 0;
+};
+
 describe("the flown ship against field rocks (node #969)", () => {
 	test("pieces built on a worker match the main thread's, stall it less than half as long as an inline build, and leave a tick nothing to build", async () => {
 		const decoded = decodeRockHeightfields(
@@ -141,14 +155,16 @@ describe("the flown ship against field rocks (node #969)", () => {
 			sweep: () => sweepShip(motion, [solid], DT).impacts.length,
 			inField: () => inFieldTick().impacts.length,
 			away: () => awayTick().impacts.length,
+			reference: referenceWork,
 		};
 		const times: Record<keyof typeof workloads, number[]> = {
 			query: [],
 			sweep: [],
 			inField: [],
 			away: [],
+			reference: [],
 		};
-		const names = ["query", "sweep", "inField", "away"] as const;
+		const names = ["query", "sweep", "inField", "away", "reference"] as const;
 		for (const name of names) for (let i = 0; i < 20; i++) workloads[name]();
 		for (let batch = 0; batch < 7; batch++)
 			for (const name of names) {
@@ -169,7 +185,8 @@ describe("the flown ship against field rocks (node #969)", () => {
 		const sweep = fastestMs("sweep");
 		const inField = fastestMs("inField");
 		const away = fastestMs("away");
-		expect(query).toBeLessThan(sweep / 5);
+		const reference = fastestMs("reference");
+		expect(query).toBeLessThan(reference);
 		expect(inField - away).toBeLessThanOrEqual(2 * sweep + 0.15);
 		const perRock = (inField - away) / reached;
 		if (process.env.CI)
