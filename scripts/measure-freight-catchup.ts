@@ -53,7 +53,7 @@ export function sampleFlights(seed: number) {
 	throw Error("missing connected freight sample " + seed);
 }
 
-function eager(world: WorldState, at: number) {
+export function eager(world: WorldState, at: number) {
 	const pending = (world.galaxies[0].freight?.loads ?? [])
 		.map((load) => ({
 			load,

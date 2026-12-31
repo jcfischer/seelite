@@ -1,6 +1,11 @@
+import { outfittingScreen } from "../src/outfitting";
+import { run as greedy, worldFor, START_CR } from "./lib/greedy-trader";
+import { raiderDestruction } from "../src/raider-wreck";
+import { RAIDER_HULL_ID } from "../src/raider-slots";
+import { serviceAccess, yardJourney } from "./lib/industry-balance";
 import { supplyStepReport } from "./measure-supply-step";
 import { refineryOutputReport } from "./measure-refinery-output";
-import { catchupReport } from "./measure-freight-catchup";
+import { eager, sampleFlights, catchupReport } from "./measure-freight-catchup";
 import {
 	freightVoyage,
 	fenceOutside,
@@ -10,7 +15,7 @@ import { unloadFreight } from "../src/unload-freight";
 import { dispatchFreight, loseFreight } from "../src/load-freight";
 import { RECOVERY_HALF_LIFE_S } from "../src/stock-recovery";
 import { freightLoadId, type FreightLoad } from "../src/freight-state";
-import { carrierKey } from "../src/carrier-key";
+import { systemIndexOfKey, carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { flyFreighter } from "../src/freighter-voyages";
@@ -27,7 +32,11 @@ import {
 	startSystem,
 	neighbours,
 } from "../src/galaxy";
-import { applyHoldEvent, handOverEnvelope } from "../src/holdings";
+import {
+	yardCommerceEnvelope,
+	applyHoldEvent,
+	handOverEnvelope,
+} from "../src/holdings";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { PLAYER_BASELINE_HULL } from "../src/hull";
 import { hullReachFrom } from "../src/hull-reach";
@@ -102,7 +111,7 @@ function census(seed: number) {
 			const market = marketStationOf(station, record.seed);
 			for (const good of stationCommodities(market)) {
 				const row = marketRow(good, record.economy, market, 0);
-				if (!Number.isFinite(row.priceCr + row.quantity))
+				if (row.quantity < 0 || !Number.isFinite(row.priceCr + row.quantity))
 					throw new Error("non-finite market row");
 				if (!good.sellOnly && row.quantity === 0) stockouts++;
 				quotes++;
@@ -196,6 +205,8 @@ function consoleAt(
 		displayTL: record.displayTL,
 		gameTimeMin: world.gameTime / 60,
 		deficits: world.galaxies[0].deficits,
+		stockDeficits: world.galaxies[0].freight?.stockDeficits,
+		stockMovements: world.galaxies[0].freight?.stations[stationKey]?.goods,
 		entrustedT: custodyTonnesAboard(commander.requests, world),
 		rungs: rungsOf(commander.ladders),
 		services: stationServices(world, 0, stationKey),
@@ -208,6 +219,15 @@ function rows(input: ConsoleInput) {
 		...input,
 		holdT: commanderHold(input.commander, input.entrustedT).capacityT,
 		cargo: input.commander.cargo,
+		stockDeficitOf:
+			input.stockDeficits &&
+			((name) =>
+				readDeficit(
+					input.stockDeficits!,
+					input.stationKey,
+					name,
+					input.gameTimeMin,
+				)),
 		deficitOf: (name) =>
 			readDeficit(input.deficits, input.stationKey, name, input.gameTimeMin),
 	});
@@ -736,6 +756,639 @@ export function recoveryReport() {
 	};
 }
 
+const candidatePolicy = { freight: true, manufacture: true, recovery: true };
+const legs = 24;
+function scheduled(
+	world: WorldState,
+	active: boolean,
+	flights: ReturnType<typeof sampleFlights>,
+) {
+	const galaxy = generateGalaxy(world.seed, 0);
+	let loads = 0;
+	for (const v of flights) {
+		world = eager(world, v.departureAtS);
+		if (active) {
+			const out = dispatchFreight(world, galaxy, candidatePolicy, [v]);
+			loads += out.committed.length;
+			world = out.world;
+		}
+	}
+	return { world: eager(world, HOUR / 2), loads };
+}
+
+function localPilot(
+	world: WorldState,
+	record: SystemRecord,
+	stations: Station[],
+	manufacture: boolean,
+	cockpit = false,
+) {
+	let e: SaveEnvelope = {
+		world,
+		commander: newCommanderRecord(PLAYER_BASELINE_HULL, {
+			systemIndex: record.index,
+			firstDay: "guided",
+		}),
+	};
+	let serviceChecks = 0,
+		minimumStock = Infinity,
+		stockouts = 0,
+		quotes = 0,
+		upgradesCr = 0;
+	let firstUpgrade: { minute: number; name: string } | null = null;
+	const margins: number[] = [];
+	const outages = new Map<string, number>();
+	let longestRecoveryMin = 0;
+	const started = e.commander.state.credits;
+	function market(s: Station) {
+		const i = consoleAt(e, record, s);
+		return cockpit ? { ...i, station: marketStationOf(s, world.seed) } : i;
+	}
+	function port(s: Station) {
+		const i = {
+			...market(s),
+			manufacture,
+			yardLocation: { seed: world.seed, galaxyIndex: 0 },
+		};
+		e = { ...e, commander: { ...e.commander, dockedAt: i.stationKey } };
+		return i;
+	}
+	let waitingMin = 0;
+	function open(s: Station) {
+		while (!port(s).services?.market) {
+			if (waitingMin >= 1440) throw Error("market did not reopen");
+			waitingMin += 5;
+			e = { ...e, world: eager(e.world, e.world.gameTime + 300) };
+		}
+		return port(s);
+	}
+	for (let n = 0; n < legs; n++) {
+		const here = stations[n % 2],
+			next = stations[(n + 1) % 2];
+		const i = open(here);
+		const fuel = transactAtStation({
+			...i,
+			commander: { ...i.commander, fuelLy: 0 },
+			action: { type: "buy-fuel" },
+		});
+		if (!fuel.accepted || !(fuel.commander.fuelLy > 0) || !i.services?.market)
+			throw Error("essential service unavailable");
+		serviceChecks++;
+		const offers = rows(i).filter(
+			(r) =>
+				r.listed &&
+				!r.commodity.sellOnly &&
+				!r.commodity.illegal &&
+				r.commodity.unit === "t",
+		);
+		for (const o of offers) {
+			quotes++;
+			minimumStock = Math.min(minimumStock, o.quantity!);
+			const key = i.stationKey + "/" + o.commodity.name;
+			const since = outages.get(key);
+			if (o.quantity === 0) {
+				stockouts++;
+				if (since === undefined) outages.set(key, i.gameTimeMin);
+			} else if (since !== undefined) {
+				longestRecoveryMin = Math.max(
+					longestRecoveryMin,
+					i.gameTimeMin - since,
+				);
+				outages.delete(key);
+			}
+		}
+		const bids = rows(market(next));
+		const best = offers
+			.flatMap((o) => {
+				const sell = bids.find(
+					(b) => b.commodity.name === o.commodity.name,
+				)?.sellCr;
+				const quantity = Math.min(
+					o.quantity!,
+					commanderHold(i.commander, 0).capacityT,
+					Math.floor(i.commander.credits / o.buyCr!),
+				);
+				const gain = quantity * ((sell ?? 0) - o.buyCr!);
+				return gain > 0
+					? [{ commodity: o.commodity.name, quantity, gain }]
+					: [];
+			})
+			.sort((a, b) => b.gain - a.gain)[0];
+		if (best)
+			e = yardCommerceEnvelope(e, i, {
+				type: "buy-commodity",
+				commodity: best.commodity,
+				quantity: best.quantity,
+			});
+		e = { ...e, world: eager(e.world, e.world.gameTime + 10 * 60) };
+		const destination = open(next);
+		if (best)
+			e = yardCommerceEnvelope(e, destination, {
+				type: "sell-commodity",
+				commodity: best.commodity,
+				quantity: best.quantity,
+			});
+		if (Object.keys(e.commander.state.cargo).length)
+			throw Error("retained local cargo");
+		margins.push(e.commander.state.credits - i.commander.credits);
+		if (!firstUpgrade) {
+			const shop = port(next);
+			const name = "docking-computer/1/E";
+			const { action, offer } = outfittingScreen(shop, "u1", "stock:" + name);
+			if (
+				action &&
+				action.type === "buy-module" &&
+				action.module.module === "docking-computer" &&
+				action.module.grade === "E" &&
+				offer?.accepted
+			) {
+				e = yardCommerceEnvelope(e, shop, action);
+				upgradesCr = shop.commander.credits - e.commander.state.credits;
+				firstUpgrade = {
+					minute: (e.world.gameTime - world.gameTime) / 60,
+					name,
+				};
+			}
+		}
+	}
+	return {
+		waitingMin,
+		longestRecoveryMin,
+		stillOutAtLastVisit: outages.size,
+		marginPerHourCr:
+			((e.commander.state.credits + upgradesCr - started) * HOUR) /
+			(e.world.gameTime - world.gameTime),
+		system: record.index,
+		stations: stations.map((s) => s.id),
+		firstUpgrade,
+		upgradesCr,
+		marginCr: e.commander.state.credits + upgradesCr - started,
+		margins,
+		stockouts,
+		quotes,
+		minimumStock,
+		serviceChecks,
+	};
+}
+
+function careers(start: SaveEnvelope, plan: Plan) {
+	const home = plan.stops[0].record;
+	const remote = plan.stops[3];
+	const { world, commander } = start;
+	const h = {
+		...commander,
+		commander: commander.state,
+		ladderPending: emptyPending(),
+	};
+	const event = {
+		kind: "carrier",
+		galaxyIndex: 0,
+		key: carrierKey(home.index, "raider-00"),
+		hull: RAIDER_HULL_ID,
+		transition: raiderDestruction(home.index, world.gameTime),
+	} as const;
+	const kill = applyHoldEvent(h, world, event);
+	const bank = {
+		kind: "dock",
+		galaxyIndex: 0,
+		station: carrierKey(home.index, plan.stops[0].station.localCarrierId),
+		at: world.gameTime,
+	} as const;
+	const paid = applyHoldEvent(kill.holdings, kill.world, bank);
+	const combatCr = paid.holdings.commander.credits - commander.state.credits;
+	const restored = parseSave(
+		JSON.parse(
+			checked(
+				serializeSave({
+					world: paid.world,
+					commander: {
+						...commander,
+						state: paid.holdings.commander,
+						ladders: paid.holdings.ladders,
+					},
+				}),
+			),
+		),
+	);
+	const restoredHoldings = {
+		...restored.commander,
+		commander: restored.commander.state,
+		ladderPending: emptyPending(),
+	};
+	let refused = false;
+	try {
+		applyHoldEvent(restoredHoldings, restored.world, event);
+	} catch (e) {
+		if (
+			!(
+				e instanceof Error &&
+				e.message === "world-state: cannot destroy a carrier that is destroyed"
+			)
+		)
+			throw e;
+		refused = true;
+	}
+	if (!refused) throw Error("duplicate destroy");
+	const replay = applyHoldEvent(restoredHoldings, world, event);
+	const repeated = applyHoldEvent(replay.holdings, replay.world, bank);
+	if (
+		combatCr !== kill.signals.raiderCash?.earnedCr ||
+		repeated.holdings.commander.credits !== restored.commander.state.credits
+	)
+		throw Error("duplicate or missing combat payment");
+	const jump = applyHoldEvent(h, world, {
+		kind: "arrival",
+		galaxyIndex: 0,
+		systemIndex: remote.record.index,
+		fromSystemIndex: home.index,
+		fuelLy: 0,
+	});
+	const landed = applyHoldEvent(jump.holdings, jump.world, {
+		...bank,
+		station: carrierKey(remote.record.index, remote.station.localCarrierId),
+	});
+	return {
+		combatCr,
+		explorationCr: landed.holdings.commander.credits - commander.state.credits,
+		explorationKinds:
+			landed.holdings.ladders.banked.exploration - h.ladders.banked.exploration,
+	};
+}
+
+export function balancePair(seed: number) {
+	const flights = sampleFlights(seed);
+	const plan = route(seed);
+	const existing = parseSave(JSON.parse(priorSave(plan)));
+	const systems = generateGalaxy(seed, 0).systems;
+	const port = flights
+		.map((v) => {
+			const record = systems[systemIndexOfKey(v.to)];
+			const stations = generateContents(record)
+				.stations.filter(hasMarket)
+				.sort(
+					(a, b) =>
+						Number(carrierKey(record.index, b.localCarrierId) === v.to) -
+						Number(carrierKey(record.index, a.localCarrierId) === v.to),
+				);
+			return { record, stations };
+		})
+		.find((p) => p.stations.length >= 2)!;
+	const pilot = (active: boolean) => {
+		const { world, loads } = scheduled(plan.start.world, active, flights);
+		const start = { ...plan.start, world };
+		const day = tradeDay({ ...plan, start }, eager, true);
+		const resumed = tradeDay(
+			{
+				...plan,
+				start: {
+					...existing,
+					world: scheduled(existing.world, active, flights).world,
+				},
+			},
+			eager,
+			true,
+		);
+		return {
+			loads,
+			upgrade: upgradeRun(world, active),
+			...careers(start, plan),
+			market: localPilot(world, port.record, port.stations.slice(0, 2), active),
+			cockpitMarket: localPilot(
+				world,
+				port.record,
+				port.stations.slice(0, 2),
+				active,
+				true,
+			),
+			guided: day.trades.map((t) => ({
+				hour: t.hour,
+				cashCr: t.cashCr,
+				saveBytes: t.saveBytes,
+			})),
+			localCr: day.trades[1].cashCr - start.commander.state.credits,
+			interstellarCr: day.trades[3].cashCr - day.trades[1].cashCr,
+			existingCr: resumed.profitCr,
+		};
+	};
+	const pair = { seed, control: pilot(false), candidate: pilot(true) };
+	verifyPair(pair);
+	return pair;
+}
+export function verifyPair(pair: ReturnType<typeof balancePair>) {
+	checked(pair);
+	if (
+		pair.candidate.market.quotes !== pair.control.market.quotes ||
+		pair.candidate.market.waitingMin !== pair.control.market.waitingMin ||
+		pair.control.loads !== 0 ||
+		pair.candidate.loads !== 12
+	)
+		throw Error("missing departures");
+	for (const arm of [pair.control, pair.candidate]) {
+		for (const m of [arm.market, arm.cockpitMarket]) {
+			if (
+				!(
+					arm.upgrade.first &&
+					arm.upgrade.first.costCr > 0 &&
+					m.quotes > 0 &&
+					m.stockouts >= 0 &&
+					m.stockouts <= m.quotes &&
+					arm.guided.every(
+						(t) => t.saveBytes > 0 && Number.isFinite(t.cashCr),
+					) &&
+					m.minimumStock >= 0 &&
+					m.serviceChecks === legs &&
+					m.margins.length === legs &&
+					Math.abs(m.margins.reduce((s, x) => s + x, 0) - m.marginCr) < 1e-6 &&
+					arm.combatCr > 0 &&
+					arm.explorationKinds > 0 &&
+					arm.explorationCr === 0 &&
+					arm.guided.length === 4
+				)
+			)
+				throw Error("missing career, service or market sample");
+		}
+	}
+}
+
+function upgradeRun(world: WorldState, manufacture: boolean) {
+	let cash = START_CR;
+	let first:
+		| { station: string; minute: number; name: string; costCr: number }
+		| undefined;
+	const result = greedy(worldFor(world.seed, 0), 1, {
+		shop: false,
+		onHop(h) {
+			if (first) return;
+			cash += h.profitCr - h.fuelCr;
+			const commander = newCommanderRecord(PLAYER_BASELINE_HULL, {
+				systemIndex: h.to.record.index,
+			});
+			commander.state.credits = cash;
+			const save = {
+				world: eager(world, world.gameTime + h.arriveS),
+				commander: { ...commander, dockedAt: h.to.key },
+			};
+			const i = {
+				...consoleAt(save, h.to.record, h.to.station),
+				manufacture,
+				yardLocation: { seed: world.seed, galaxyIndex: 0 },
+			};
+			const name = "docking-computer/1/E";
+			const { action, offer } = outfittingScreen(i, "u1", "stock:" + name);
+			if (
+				action &&
+				action.type === "buy-module" &&
+				action.module.module === "docking-computer" &&
+				action.module.grade === "E" &&
+				offer?.accepted
+			) {
+				const bought = yardCommerceEnvelope(save, i, action);
+				first = {
+					station: h.to.key,
+					minute: h.arriveS / 60,
+					name,
+					costCr: cash - bought.commander.state.credits,
+				};
+			}
+		},
+	});
+	return { first: first ?? null, referenceHourCr: result.earnedCr };
+}
+
+export function verifySupply(report: ReturnType<typeof supplyStepReport>) {
+	const { intact, missed, replaced } = report;
+	const short = intact.receivedT - missed.receivedT;
+	if (
+		!(
+			short > 0 &&
+			short === intact.availableT - missed.availableT &&
+			missed.afterReplacementT === intact.availableT &&
+			replaced.availableT === intact.availableT &&
+			missed.notices.length === 1 &&
+			missed.afterReplacement.length === 0
+		)
+	)
+		throw Error("supply not charged once");
+	for (const arm of [intact, missed, replaced, report.local]) {
+		if (
+			!(
+				arm.replay &&
+				arm.receivedT >= 0 &&
+				arm.availableT >= arm.receivedT &&
+				!arm.second.length &&
+				!arm.unconnected.length &&
+				!arm.returned.length
+			)
+		)
+			throw Error("second propagation or negative stock");
+	}
+}
+function catchupCost() {
+	const f = freightVoyage(1);
+	function arm(active: boolean) {
+		const w = active
+			? dispatchFreight(f.before, f.galaxy, candidatePolicy, [f.voyage]).world
+			: f.before;
+		const start = unloadFreight(advanceTo(w, f.leg.completedAtS), f.record, [
+			{ route: f.route, instance: 0 },
+		]);
+		let runs = 0,
+			steps = 0;
+		const t = performance.now();
+		const next = advanceTo(
+			start,
+			start.gameTime + 30 * DAY,
+			undefined,
+			undefined,
+			{
+				policy: active ? candidatePolicy : undefined,
+				onRefinery: () => runs++,
+				onStep: (_, s) => {
+					if (s === "clock") steps++;
+				},
+			},
+		);
+		const elapsedMs = performance.now() - t;
+		const bytes = (w: WorldState) =>
+			encoder.encode(checked(serializeWorld(w))).length;
+		if (!steps || !(elapsedMs > 0) || (active ? runs === 0 : runs !== 0))
+			throw Error("missing catch-up");
+		return {
+			steps,
+			runs,
+			elapsedMs,
+			startBytes: bytes(start),
+			endBytes: bytes(next),
+		};
+	}
+	return {
+		days: 30,
+		seed: f.before.seed,
+		station: f.voyage.to,
+		control: arm(false),
+		candidate: arm(true),
+	};
+}
+function distribution(
+	pairs: ReturnType<typeof balancePair>[],
+	arm: "control" | "candidate",
+) {
+	const range = (
+		value: (row: (typeof pairs)[number]["candidate"]) => number,
+	) => {
+		const xs = pairs
+			.map((p) => ({ seed: p.seed, value: value(p[arm]) }))
+			.sort((a, b) => a.value - b.value);
+		if (!xs.length || xs.some((x) => !Number.isFinite(x.value)))
+			throw Error("incomplete distribution");
+		const m = Math.floor(xs.length / 2);
+		return {
+			min: xs[0],
+			median: (xs[m].value + xs[xs.length - 1 - m].value) / 2,
+			max: xs.at(-1),
+		};
+	};
+	return {
+		cockpitStockouts: range((x) => x.cockpitMarket.stockouts),
+		cockpitMarginCr: range((x) => x.cockpitMarket.marginCr),
+		cockpitRecoveryMin: range((x) => x.cockpitMarket.longestRecoveryMin),
+		stockouts: range((x) => x.market.stockouts),
+		longestRecoveryMin: range((x) => x.market.longestRecoveryMin),
+		marginPerHourCr: range((x) => x.market.marginPerHourCr),
+		marginCr: range((x) => x.market.marginCr),
+		localCr: range((x) => x.localCr),
+		interstellarCr: range((x) => x.interstellarCr),
+		firstUpgradeMinutes: range((x) => x.upgrade.first!.minute),
+		savedBytes: range((x) => x.guided.at(-1)!.saveBytes),
+	};
+}
+function saleComparison(active: boolean) {
+	const f = freightVoyage(1);
+	const load = f.world.galaxies[0].freight!.loads[0];
+	const line = load.lines.find((l) => l.good === "Machinery")!;
+	const sell = (piracy: boolean) => {
+		const shipped = active
+			? dispatchFreight(f.before, f.galaxy, candidatePolicy, [f.voyage]).world
+			: f.before;
+		const world =
+			piracy && active
+				? loseFreight(advanceTo(shipped, f.world.gameTime + 1), 0, f.voyage, {
+						causeKind: "weapons",
+						actorId: "player",
+						playerRole: "direct",
+					}).world
+				: advanceTo(shipped, f.world.gameTime + 1);
+		const commander = newCommanderRecord("courier", {
+			systemIndex: f.record.index,
+		});
+		const h = {
+			...commander,
+			commander: commander.state,
+			ladderPending: emptyPending(),
+		};
+		const commodity = piracy ? line.good : "Metallic ore RICH";
+		const scoop = {
+			kind: "scoop",
+			commodity,
+			tonnes: line.units,
+			freight:
+				piracy && active ? { galaxy: 0, id: freightLoadId(load) } : undefined,
+		} as const;
+		const took = applyHoldEvent(h, world, scoop);
+		const saved = parseSave(
+			JSON.parse(
+				checked(
+					serializeSave({
+						world: took.world,
+						commander: { ...commander, state: took.holdings.commander },
+					}),
+				),
+			),
+		);
+		const station = f.record;
+		const destination = generateContents(station).stations.find(
+			(s) => s.type === "refinery",
+		)!;
+		const start = {
+			...saved,
+			commander: { ...saved.commander, dockedAt: f.voyage.to },
+		};
+		const i = {
+			...consoleAt(start, station, destination),
+			yardLocation: { seed: world.seed, galaxyIndex: 0 },
+		};
+		const action = {
+			type: "sell-commodity",
+			commodity,
+			quantity: line.units,
+		} as const;
+		const sold = parseSave(
+			JSON.parse(
+				checked(serializeSave(yardCommerceEnvelope(start, i, action))),
+			),
+		);
+		const earnedCr = sold.commander.state.credits - commander.state.credits;
+		if (
+			!(earnedCr > 0) ||
+			sold.commander.state.cargo[commodity] ||
+			transactAtStation({ ...i, commander: sold.commander.state, action })
+				.accepted
+		)
+			throw Error("missing sale or duplicate disposal");
+		const after = {
+			...h,
+			commander: sold.commander.state,
+			ladders: sold.commander.ladders,
+		};
+		if (
+			piracy &&
+			active &&
+			applyHoldEvent(after, sold.world, scoop).holdings !== after
+		)
+			throw Error("duplicate loot");
+		return { commodity, tonnes: line.units, earnedCr, station: i.stationKey };
+	};
+	return { machinery: sell(true), mining: sell(false) };
+}
+
+function balance(
+	samples: Sample[],
+	supply: ReturnType<typeof supplyStepReport>,
+) {
+	verifySupply(supply);
+	const pairs = samples.map((s) => balancePair(s.seed));
+	const corrupt = structuredClone(pairs[0]);
+	corrupt.candidate.market.minimumStock = -1;
+	let rejected = false;
+	try {
+		verifyPair(corrupt);
+	} catch {
+		rejected = true;
+	}
+	if (!rejected) throw Error("accepted negative stock");
+	return {
+		version: 1,
+		commands: [
+			"bun scripts/measure-industry.ts",
+			"SEELITE_PROBE_RENDERER=hardware node scripts/measure-industry-frames.mjs",
+		],
+		candidatePolicy,
+		negativeStockRejected: rejected,
+		longestLegacyRecoveryMinutes: Math.max(
+			...samples.map((s) => s.recoveryMinutes),
+		),
+		yard: yardJourney(),
+		sales: { control: saleComparison(false), candidate: saleComparison(true) },
+		access: [false, true].flatMap((on) =>
+			[false, true].map((dry) => serviceAccess(on, dry)),
+		),
+		month: catchupCost(),
+		pairs,
+		control: distribution(pairs, "control"),
+		candidate: distribution(pairs, "candidate"),
+	};
+}
+
 function summarize(samples: Sample[]) {
 	return samples.map(
 		({ saves: _saves, lossSave: _lossSave, trades, existing, ...rest }) => ({
@@ -758,8 +1411,10 @@ if (import.meta.main) {
 	}
 	if (!rejected) throw new Error("empty corpus accepted");
 	const { control, candidate, ...metadata } = compareIndustry(worldSeeds(8));
+	const supplyStep = supplyStepReport();
 	console.log(
 		checked({
+			balance: balance(control, supplyStep),
 			...metadata,
 			emptyCorpusRejected: rejected,
 			yard: compareYard(),
@@ -769,7 +1424,7 @@ if (import.meta.main) {
 			unloading: unloadFreightReport(),
 			recovery: recoveryReport(),
 			refineryOutput: refineryOutputReport(),
-			supplyStep: supplyStepReport(),
+			supplyStep,
 			catchup: catchupReport(worldSeeds(8)),
 		}),
 	);
