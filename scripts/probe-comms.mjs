@@ -101,13 +101,34 @@ try {
 	};
 	const closeAll = async () => {
 		for (let i = 0; i < 12 && (await read()).shown; i++) {
-			const { rows, state } = await read();
-			if (state === "talk")
-				for (let at = rows.length - 1; at > 0; at--) await press("p");
+			const { state } = await read();
+			if (state === "talk") await markRow("End the call");
 			await press("o");
 		}
 		return read();
 	};
+	const markRow = async (say) => {
+		for (let i = 0; i < 8; i++) {
+			if ((await read()).marked === say) return true;
+			await press("p");
+		}
+		return false;
+	};
+	const ask = async (say) => {
+		const found = await markRow(say);
+		if (!found) return { found, line: null };
+		await press("o");
+		const { line } = await read();
+		await press("o");
+		return { found, line, ...(await offered()) };
+	};
+	const offered = () =>
+		page.evaluate(() => {
+			const { comms } = window.__seelite;
+			return {
+				topics: (comms.screen()?.rows ?? []).map((row) => row.say),
+			};
+		});
 
 	await page.evaluate(async () => {
 		const g = window.__seelite;
@@ -151,6 +172,14 @@ try {
 					},
 				};
 			},
+			metShip: (id) => ({
+				galaxy: g.world.galaxy,
+				record: g.world.system.record,
+				actor: g.trafficActorByKey(id),
+				route: g.trafficRouteByKey(id),
+				plan: [...g.traffic.haulers].find((p) => p.actor.key === id),
+				contentsFor: (i) => g.traffic.contentsFor(i),
+			}),
 			ships: () =>
 				[...g.trafficContacts.keys()].filter((id) => g.hailTarget(id)?.crewed),
 			talker() {
@@ -251,6 +280,27 @@ try {
 		JSON.stringify({ line: cleared.line, berth: cleared.berth }),
 	);
 	await shot("cockpit-station-cleared");
+	await closeAll();
+
+	await page.evaluate((id) => window.__comms.beside(id, 40), station.id);
+	await talkTo();
+	await shot("station-topics");
+	const stationNews = await ask("Any news?");
+	await shot("station-news");
+	check(
+		"the station answers about its own overdue loads",
+		stationNews.line === "Nothing overdue that we know of." &&
+			!stationNews.topics.includes("Any news?"),
+		JSON.stringify(stationNews),
+	);
+	await closeAll();
+	await talkTo();
+	const newsAgain = await ask("Any news?");
+	check(
+		"and it notices a second question in the next call",
+		newsAgain.line === "Nothing new to report.",
+		JSON.stringify(newsAgain),
+	);
 	await closeAll();
 
 	const ship = await page.evaluate(async () => {
@@ -574,6 +624,95 @@ try {
 			longest.seen[1].count === "6/6" &&
 			longest.seen[1].rows.at(-1).startsWith("5"),
 		JSON.stringify(longest),
+	);
+
+	const approved = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { PILOT_TOPICS } = await import("/src/pilot-topics.ts");
+		const { COMMODITIES } = await import("/src/market.ts");
+		const long = (names) =>
+			names.reduce((a, b) => (b.length > a.length ? b : a), "");
+		const { systems } = g.world.galaxy;
+		const stations = systems.flatMap(({ index }) =>
+			g.traffic.contentsFor(index).stations.map(({ name }) => name),
+		);
+		const words = {
+			source: long(stations),
+			origin: long(stations),
+			destination: long(stations),
+			body: long(stations),
+			system: long(systems.map(({ name }) => name)),
+			good: long(COMMODITIES.map(({ name }) => name)).toLowerCase(),
+			time: "59 minutes",
+			age: "59 minutes",
+		};
+		const face = document.querySelector("#radio");
+		const seen = [];
+		for (const { speaker, answer, again = [], news = {} } of PILOT_TOPICS)
+			for (const line of [...answer, ...again, ...Object.values(news).flat()]) {
+				const text = line.replace(/\{(\w+)\}/g, (_, name) => words[name]);
+				seen.push({ speaker, text });
+			}
+		const show = async ({ speaker, text }, family) => {
+			face.style.fontFamily = family;
+			g.berthClearedBy = () => (speaker === "station" ? "overhead-deep" : null);
+			g.comms.screen = () => ({
+				state: "talk",
+				partyId: "nobody",
+				name: words.source,
+				does: speaker,
+				distance: 987_654.3,
+				waitS: null,
+				line: { by: "speaker", text },
+				rows: PILOT_TOPICS.filter((row) => row.speaker === speaker)
+					.slice(0, 5)
+					.map(({ id, say }, i) => ({ id, say, marked: i === 0 })),
+				calling: [],
+				talk: "choose",
+			});
+			g.mfd.radioDrawn = "";
+			g.mfd.last = 0;
+			await window.__frames(2);
+			const set = face.querySelector(".set");
+			const parts = [...set.querySelectorAll("*")];
+			return {
+				text,
+				family,
+				over: Math.max(
+					set.scrollHeight - set.clientHeight,
+					Math.max(...parts.map((e) => e.offsetTop + e.offsetHeight)) -
+						set.offsetTop -
+						set.offsetHeight,
+				),
+			};
+		};
+		const shown = [];
+		for (const each of seen)
+			for (const family of ["", "Verdana"])
+				shown.push(await show(each, family));
+		const longest = seen.reduce((a, b) =>
+			b.text.length > a.text.length ? b : a,
+		);
+		await show(longest, "");
+		return {
+			words,
+			lines: seen.length,
+			longest: longest.text,
+			over: shown.filter(({ over }) => over > 0),
+		};
+	});
+	await shot("longest-approved-line");
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		document.querySelector("#radio").style.fontFamily = "";
+		delete g.comms.screen;
+		delete g.berthClearedBy;
+		g.mfd.radioDrawn = "";
+	});
+	check(
+		"every approved line fits with the longest names in the galaxy, also without Arial Narrow",
+		approved.lines > 0 && approved.over.length === 0,
+		JSON.stringify(approved),
 	);
 
 	for (const [place, key] of [
@@ -1447,6 +1586,7 @@ try {
 	await page.evaluate(async () => {
 		const g = window.__seelite;
 		g.comms.leaveFlight();
+		window.__courier = g.flownHull;
 		g.setFlownHull("patrol");
 		await window.__frames(4);
 		g.leftTab = "Communications";
@@ -1479,6 +1619,173 @@ try {
 		}),
 	);
 	await shot("page-older-cabin");
+
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		g.setFlownHull(window.__courier);
+		g.setHeadLook("forward");
+		g.targetId = null;
+		await window.__frames(4);
+	});
+	await courierDeckDrawn(page);
+	await page.waitForTimeout(700);
+	const voyager = (voice) =>
+		page.evaluate(async (wanted) => {
+			const g = window.__seelite;
+			const { flownLeg } = await import("/src/pilot-voyage.ts");
+			const { tradeOf } = await import("/src/pilot-lines.ts");
+			const isWanted = (id) => {
+				const ship = window.__comms.metShip(id);
+				return (
+					tradeOf(ship.actor.hullId).voice === wanted && flownLeg(ship) !== null
+				);
+			};
+			const found = () =>
+				window.__comms.ships().find((id) => {
+					const at = g.hailTarget(id);
+					return !at.attacked && !at.busy && isWanted(id);
+				});
+			const flownBy = () => g.trafficRoutes.find(({ key }) => isWanted(key));
+			for (let i = 0; i < 6000 && !found(); i++) {
+				const route = flownBy();
+				if (route) {
+					g.world.ship.pos = { ...route.pos, x: route.pos.x + 6 };
+					g.targetId = null;
+				}
+				g.step(g.units.MAX_DT);
+				if (i % 50 === 0) g.render(g.units.MAX_DT);
+			}
+			const id = found();
+			if (!id) return null;
+			window.__comms.beside(id, 6);
+			const ship = window.__comms.metShip(id);
+			const { to } = flownLeg(ship);
+			const scanned = g.trafficManifest(
+				ship.actor,
+				g.carrierCondition(id).instanceOrdinal,
+				g.trafficVoyage(ship.actor),
+			);
+			return {
+				id,
+				destination: ship
+					.contentsFor(to.system)
+					.stations.find((s) => s.id === to.stationId).name,
+				goods: scanned.map((line) => line.good.toLowerCase()),
+			};
+		}, voice);
+
+	for (const voice of ["freighter", "miner", "prospector", "patrol"]) {
+		const met = await voyager(voice);
+		if (!met) {
+			if (voice === "freighter")
+				check("a freighter under way was met", false, "none came by");
+			else
+				console.log(
+					`  --   the ${voice} conversation was not run: no ${voice} came by`,
+				);
+			continue;
+		}
+		await frames();
+		const talk = await talkTo();
+		await shot(`${voice}-topics`);
+		const route = await ask("Where are you headed?");
+		await shot(`${voice}-route`);
+		check(
+			`the ${voice} answers about its own route`,
+			talk.state === "talk" &&
+				(voice === "patrol"
+					? route.line === "I'm on patrol. I don't give out my route."
+					: route.line?.startsWith(`${met.destination}. `)),
+			JSON.stringify({ met, route }),
+		);
+		if (route.topics?.includes("What are you carrying?")) {
+			const cargo = await ask("What are you carrying?");
+			await shot(`${voice}-cargo`);
+			const named = /^Mostly (.+?)\./.exec(cargo.line)?.[1];
+			check(
+				`the ${voice} names a good that a scan of it shows, or declines`,
+				named ? met.goods.includes(named) : !cargo.line.startsWith("Mostly"),
+				JSON.stringify({ goods: met.goods, line: cargo.line }),
+			);
+		}
+		if (voice === "patrol") {
+			const law = await ask("Is my record clean?");
+			await shot("patrol-record");
+			check(
+				"the patrol tells a clean pilot so",
+				law.line === "Your record is clean. Keep it that way.",
+				JSON.stringify(law),
+			);
+		}
+		if (voice === "prospector") {
+			const rock = await ask("Know any good rock?");
+			await shot("prospector-rock");
+			if (rock.found)
+				check(
+					"the prospector names a charted field",
+					rock.line.startsWith("There's a charted field near "),
+					JSON.stringify(rock),
+				);
+			else
+				console.log(
+					"  --   the question about good rock was not run: no charted field here",
+				);
+		}
+		await closeAll();
+	}
+
+	const carrying = await voyager("freighter");
+	check(
+		"a freighter to pass on a Mayday was met",
+		carrying !== null,
+		carrying?.id ?? "none came by",
+	);
+	if (carrying) {
+		const mayday = await page.evaluate(async (id) => {
+			const g = window.__seelite;
+			const { flownLeg, voyageDocks } = await import("/src/pilot-voyage.ts");
+			const ship = window.__comms.metShip(id);
+			const [dock] = voyageDocks(ship, flownLeg(ship), g.world.gameTime);
+			const { galaxy, index } = ship.record;
+			const report = {
+				incidentId: "staged",
+				system: index,
+				source: dock.station,
+				holder: dock.station,
+				kind: "mayday",
+				atS: dock.untilS,
+			};
+			const world = g.commerceWorld;
+			g.adoptWorld({
+				...world,
+				galaxies: world.galaxies.map((env) =>
+					env.galaxyIndex === galaxy
+						? { ...env, incidentReports: [report] }
+						: env,
+				),
+			});
+			return {
+				system: ship.record.name,
+				source: g.nameOfStation(
+					ship
+						.contentsFor(index)
+						.stations.find((s) => g.stationKey(s) === dock.station)?.id ?? "",
+				),
+			};
+		}, carrying.id);
+		await frames();
+		await talkTo();
+		const passedOn = await ask("Any news?");
+		await shot("freighter-mayday");
+		check(
+			"a freighter passes on the Mayday that its last dock heard",
+			passedOn.line?.includes(
+				` heard a freighter call for help near ${mayday.system}. That was `,
+			) && passedOn.line.endsWith(" ago."),
+			JSON.stringify({ mayday, passedOn }),
+		);
+		await closeAll();
+	}
 } finally {
 	await browser.close();
 }

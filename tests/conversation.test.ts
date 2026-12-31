@@ -496,7 +496,9 @@ describe("what a speaker knows (T14 to T18)", () => {
 		const c = talk.step(open(comms([news])), world({ nowS: 10_800 })).comms;
 		const f = facts({ reports: [report] });
 		const said = talk.choose(c, "news", f);
-		expect(heard(said.comms).at(-1)).toBe("TEST TEST dock: TEST food, 2h ago");
+		expect(heard(said.comms).at(-1)).toBe(
+			"TEST TEST dock: TEST food, 2 hours ago",
+		);
 		expect(said.effect?.report).toBe(report);
 	});
 

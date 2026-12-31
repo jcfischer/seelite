@@ -32,6 +32,7 @@ const WRITERS = [
 	"recordMarketStock",
 	"settleFreightAway",
 	"armMissingShipment",
+	"hearOverdue",
 	"countShipmentJump",
 	"departShipmentSystem",
 	"recordShipmentDeparture",

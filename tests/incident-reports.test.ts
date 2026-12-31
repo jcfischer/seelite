@@ -376,6 +376,7 @@ describe("the station radio", () => {
 			facts: (party) => stationReportFacts(world, 0, party.id),
 			requestDocking: () => "",
 			offerAid: () => "",
+			hearReport: () => {},
 			shipSays: () => {},
 			tone: () => {},
 		});
@@ -396,7 +397,7 @@ describe("the station radio", () => {
 		radio.talk();
 		radio.step(20);
 		expect(radio.screen()?.line?.text).toContain(
-			`went silent, unanswered. Heard by ${hearing.name}, 8m ago.`,
+			`went silent, unanswered. Heard by ${hearing.name}, 8 minutes ago.`,
 		);
 	});
 

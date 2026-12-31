@@ -9,7 +9,10 @@ import { START_GALAXY, makeSystem } from "../src/sim";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import type { PlayerLaneRequest } from "../src/launch-hold";
-import { projectParkedTrafficActor } from "../src/station-route";
+import {
+	projectParkedTrafficActor,
+	projectSystemTrafficAuthority,
+} from "../src/station-route";
 import { generateContents } from "../src/system";
 import { TrafficAuthority, type TrafficHost } from "../src/traffic-authority";
 import type { EffectiveCarrier } from "../src/world-state";
@@ -261,6 +264,22 @@ describe("warming up", () => {
 		expect(traffic.tick).toBe(5);
 		expect(traffic.ready()).toBe(true);
 		expect(traffic.routes.length).toBe(total);
+	});
+
+	test("never publishes a route that is still being worked out", () => {
+		const answers: boolean[] = [];
+		const { traffic, enter, at } = fixture(2, 510, (ask) => {
+			const route = projectSystemTrafficAuthority(ask);
+			answers.push(route.warmIncomplete);
+			return route;
+		});
+		enter();
+		for (let i = 0; i < 2_000 && !traffic.ready(); i++) {
+			at(5_100 + i);
+			expect(traffic.routes.some((r) => r.warmIncomplete)).toBe(false);
+		}
+		expect(traffic.ready()).toBe(true);
+		expect(answers).toContain(true);
 	});
 
 	test("spreads a long replay over calls instead of spending it in one", () => {
