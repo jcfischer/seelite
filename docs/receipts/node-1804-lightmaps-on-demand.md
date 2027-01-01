@@ -69,6 +69,9 @@ holds references, so it shows the worst case.
 - **`probe-yard-lightmaps`** jumps twice round a system without a yard and one of
   each form, and counts the lightmap-sized textures on the GPU. Main fails four
   of its six checks with three at all times; this change passes all six.
+- **A dead graphics process,** killed in WebKit at a yard after a jump: the yard's
+  lightmap comes back (brightness 22.4 before, 22.6 after). A jump on to a system
+  without a yard leaves none, and the next yard gets its own.
 - **The look.** Each yard from one pose, lit, main against this change: mean
   difference 0.09 to 0.10 of 255, and 0.02 to 0.03 % of the pixels differ by more
   than 8. Two shots in one page are identical; two page loads of one build were
