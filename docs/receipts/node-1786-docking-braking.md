@@ -194,3 +194,22 @@ diff, including its new files: one doc block shortened, no restorations,
 new suppressions or open correctness or scope findings.
 The deep docking model passed all four checks (`review-docking-model.log`),
 and all nine comparator regressions passed (`review-comparison-green.log`).
+
+On review implementation `43cc7a58`, the single required host command
+`npm test && MUTATION_CONCURRENCY=4 npm run test:mutation:changed` passed:
+13,242 tests across 775 files, then 63 mutants with zero survivors and two
+detected by timeout (`review-host-summary.log`, `review-mutation-summary.json`).
+The mutation harness checks three source files and skips Game under its
+existing browser-runtime rule; its docking-law ranges produce no mutants.
+The controller, Game wiring tests and hardware probes cover the returned
+braking flag and translation fields independently of that mutation coverage.
+
+The focused hardware run passed docking 78/78 and docking traffic 4/4,
+2/2 probes (`review-probe-docking.log`, `review-probe-runner.log`). The selector
+still expands to all 149 probes (`review-probe-selection-final.log`); the manual
+docking filter is focused evidence, not a full-suite or PR smoke-gate pass.
+
+The model's session transitions remain in sync for this review slice:
+engage/disengage, clearance, berth ownership and launch state are unchanged.
+No model property, event or bound changed. Geometry and translation remain
+outside the model and are exercised by the flier, sweep and probes above.
