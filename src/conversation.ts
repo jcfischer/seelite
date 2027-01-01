@@ -34,6 +34,10 @@ export const MISSED_KEPT = 16;
 export const TALKS_KEPT = 8;
 /** How many lines of each are kept (T42). */
 export const LINES_KEPT = 60;
+/** How many people a galaxy remembers outside its incidents (T23). */
+export const PEOPLE_KEPT = 64;
+/** How many remarks one person keeps (T23). */
+export const REMARKS_KEPT = 8;
 /** What the pilot reads when the radio cannot be used yet (T3). */
 export const RADIO_CLOSED = "Radio is closed until you are in flight.";
 
@@ -291,6 +295,7 @@ export type Presence =
 			readonly distanceKm: number;
 			readonly onScanner: boolean;
 			readonly firedOn: boolean;
+			readonly aboard?: boolean;
 	  };
 
 /**
@@ -345,11 +350,14 @@ export const introduction = (party: Party): string =>
 /** The one line a conversation shrinks to during a warning (T28). */
 export const holdLine = (party: Party): string => `${party.name}, on hold`;
 
-/** The distance the pilot may read. A caller that is no display contact has none (T5). */
+/** The distance the pilot may read. A caller that is no display contact has none
+ *  (T5), and neither has a passenger. */
 export const shownDistance = (
 	at: Exclude<Presence, string>,
-): number | "beyond scanner range" =>
-	at.onScanner ? at.distanceKm : "beyond scanner range";
+): number | "beyond scanner range" | null => {
+	if (at.aboard) return null;
+	return at.onScanner ? at.distanceKm : "beyond scanner range";
+};
 
 /**
  * The good a ship names when asked, or null when it declines (T16, T17). Seed it

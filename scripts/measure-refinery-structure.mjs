@@ -24,9 +24,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 
-const out = resolve(
-	process.env.OUT ?? "/Users/fischer/work/cyphr/spark/seelite-looks/1539",
-);
+const out = resolve(process.env.OUT ?? "probe-shots/refinery-structure");
 const port = Number(process.env.PORT ?? 5239);
 const frames = 60;
 const blocks = 5;

@@ -713,6 +713,39 @@ key must either preserve that key or reconcile custody with the resulting
 loadout. Occupied fitting removal, replacement and hull exchange currently
 refuse; safe arrival clears the actual occupied place.
 
+### People the pilot has met
+
+A galaxy may carry an optional `knownPeople` list. `src/known-people.ts` owns it, and
+`communications.md` §5 says what is remembered. An absent field reads as nobody, and an
+empty list is not written, so an earlier save keeps its hash.
+
+| Person | `id` | Also holds |
+| --- | --- | --- |
+| A station | Its `CarrierKey` | At least one remark |
+| A buyer of a recording | The station's key and `/merchant` or `/authority` | `dealt`: how the last deal stands, and when it was made |
+| A rescued survivor | The incident id and `/` and the contact's name | `rescued`: how it ended, the station they are at, and whether they have thanked the pilot |
+
+Every row holds `lastAtS` and `remarks`. The limits are `PEOPLE_KEPT` and
+`REMARKS_KEPT` in `src/conversation.ts`.
+
+While an incident is kept, its people are in its own `memory`, and a contact there may
+hold `lastAtS`, `remarks` and `ashore`. All three are optional. `ashore` is
+`{ galaxy, system, stationId }`, must name a station that exists, and is allowed only
+beside a broken passage. A fault in any of them refuses the save with a message that
+starts with `incident memory:` and names the person and the fault. When a new incident is armed and an old one is
+let go, its people move to the list. A survivor whose incident is still kept is refused
+in the list. A malformed row refuses the save with a message that starts with
+`known people:` and names the person and the fault.
+
+The list is part of the world, so it survives the pilot's death.
+
+### An attack by the pilot
+
+A missing shipment may carry an optional `assaultedByPilot: true`: the pilot's
+sustained fire or missile hit the freighter while it flew that voyage. A stray hit is not
+written. An absent field reads as no attack, so an earlier save keeps its hash. A save is refused with any other value, before the
+freighter's departure, or on a false distress call.
+
 ### Claimed tonne title
 
 A missing shipment's `items.cargo` may carry an optional `title`. An absent field

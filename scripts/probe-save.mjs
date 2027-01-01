@@ -1170,6 +1170,26 @@ try {
 	await bench.close();
 	const upgraded = await upgradeContext.newPage();
 	watch(upgraded, "upgraded game");
+	await upgraded.addInitScript((meta) => {
+		const open = IDBFactory.prototype.open;
+		window.__recordsAtUpgrade = new Promise((resolve, reject) => {
+			IDBFactory.prototype.open = function (...args) {
+				const request = open.apply(this, args);
+				if (args[0] !== meta.dbName) return request;
+				IDBFactory.prototype.open = open;
+				request.addEventListener("success", () => {
+					const tx = request.result.transaction(meta.storeName, "readonly");
+					const store = tx.objectStore(meta.storeName);
+					const reads = [meta.liveKey, meta.lastDockedKey, meta.otherKey].map(
+						(key) => store.get(key),
+					);
+					tx.oncomplete = () => resolve(reads.map((read) => read.result));
+					tx.onerror = () => reject(tx.error);
+				});
+				return request;
+			};
+		});
+	}, saveMeta);
 	await upgraded.goto(gameUrl(ORIGIN, { seed: SEED }), { waitUntil: "load" });
 	await bootedGame(upgraded);
 	const afterUpgrade = await upgraded.evaluate(async (meta) => {
@@ -1179,6 +1199,8 @@ try {
 		const live = await b.read(meta.defaultSlot, "live");
 		const lastDocked = await b.read(meta.defaultSlot, "lastDocked");
 		const other = await b.read("probe-v1-other", "live");
+		const [liveFirst, lastDockedFirst, otherFirst] =
+			await window.__recordsAtUpgrade;
 		// A pointer written, so the listing below has something to leave out.
 		await b.writeMeta({ active: meta.defaultSlot });
 		const slots = await b.slots();
@@ -1196,8 +1218,13 @@ try {
 		});
 		return {
 			fault: g.saveFault,
-			liveIntact:
-				same(live, meta.blob) &&
+			intactAtUpgrade:
+				same(liveFirst, meta.blob) &&
+				same(lastDockedFirst, { ...meta.blob, probe: "lastDocked" }) &&
+				same(otherFirst, { ...meta.blob, probe: "other" }),
+			intactAfterBoot:
+				(same(live, meta.blob) ||
+					live?.world.gameTime > meta.blob.world.gameTime) &&
 				same(lastDocked, { ...meta.blob, probe: "lastDocked" }) &&
 				same(other, { ...meta.blob, probe: "other" }),
 			pointer: await g.save.backend.readMeta("active"),
@@ -1211,7 +1238,8 @@ try {
 		seededVersion === 1 &&
 			afterUpgrade.fault === null &&
 			afterUpgrade.version === saveMeta.dbVersion &&
-			afterUpgrade.liveIntact &&
+			afterUpgrade.intactAtUpgrade &&
+			afterUpgrade.intactAfterBoot &&
 			afterUpgrade.stores.includes(saveMeta.storeName) &&
 			afterUpgrade.stores.includes(saveMeta.pointerStoreName),
 		JSON.stringify({ seededVersion, ...afterUpgrade }),
@@ -1469,6 +1497,25 @@ try {
 			],
 			receipts: [],
 		});
+		const { rememberContact } = await import("/src/incident-memory.ts");
+		const { stationRemembers } = await import("/src/known-people.ts");
+		const { remarkOf } = await import("/src/meeting.ts");
+		const { carrierKey } = await import("/src/carrier-key.ts");
+		const [remembered] = save.world.galaxies[0].missingShipments;
+		save.world = rememberContact(save.world, 0, remembered, {
+			lastAtS: save.world.gameTime,
+			remarks: [remarkOf("tip-declined", save.world.gameTime)],
+		});
+		const { system, to } = candidate;
+		const { localCarrierId } = generateContents(
+			galaxy.systems[system],
+		).stations.find((s) => s.id === to);
+		save.world = stationRemembers(
+			save.world,
+			0,
+			carrierKey(system, localCarrierId),
+			remarkOf("cargo-returned", save.world.gameTime, candidate.good),
+		);
 		const { shipmentHandoffs } = await import(
 			"/src/missing-shipment-handoff.ts"
 		);
@@ -1484,6 +1531,7 @@ try {
 			oldPlayable,
 			reports,
 			expected: parseSave(blob).world.galaxies[0].missingShipments,
+			people: parseSave(blob).world.galaxies[0].knownPeople,
 		};
 	});
 	await metaPage.reload({ waitUntil: "load" });
@@ -1492,6 +1540,10 @@ try {
 		fault: window.__seelite.saveFault,
 		incidents:
 			window.__seelite.saveEnvelope().world.galaxies[0].missingShipments,
+		people: window.__seelite.saveEnvelope().world.galaxies[0].knownPeople,
+		met: window.__seelite.commsPage
+			.read()
+			.groups.flatMap(({ rows }) => rows.map(({ party }) => party.name)),
 		reports: window.__seelite.requestsView().handoffs.flatMap((r) => r.lines),
 	}));
 	check(
@@ -1507,6 +1559,16 @@ try {
 			JSON.stringify(shipmentReload.reports) ===
 				JSON.stringify(shipment.reports),
 		JSON.stringify(shipmentReload),
+	);
+	check(
+		"a survivor's last conversation and refusal, and a station that got its cargo back, reload from IndexedDB",
+		shipmentReload.people?.length === 1 &&
+			JSON.stringify(shipmentReload.people) ===
+				JSON.stringify(shipment.people) &&
+			shipmentReload.incidents[0].memory.contacts[0].remarks[0].topic ===
+				"tip-declined" &&
+			shipmentReload.met.some((name) => name.startsWith("Survivor of the ")),
+		JSON.stringify({ people: shipmentReload.people, met: shipmentReload.met }),
 	);
 	await metaPage.evaluate(() => {
 		window.__seelite.setHeadLook("left");

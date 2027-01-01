@@ -549,6 +549,12 @@ const OWNERS = Object.freeze({
 		"src/raider-demand.ts",
 		"src/comms-control.ts",
 	],
+	"probe-people.mjs": [
+		"scripts/probe-people.mjs",
+		"src/people-talk.ts",
+		"src/known-people.ts",
+		"src/meeting.ts",
+	],
 	"probe-interdiction.mjs": [
 		"scripts/probe-interdiction.mjs",
 		"src/interdiction.ts",

@@ -68,6 +68,7 @@ export interface CommsHost {
 	offerAid(shipId: string): string;
 	answerDemand(reply: DemandReply["kind"]): string;
 	hearReport(party: Party, report: Report): void;
+	talkBegins(party: Party): void;
 	shipSays(text: string): void;
 	tone(sound?: "distress"): void;
 }
@@ -452,7 +453,10 @@ export class CommsControl {
 	}
 
 	private absorb({ comms, ended, missed, effect }: Turn): void {
+		const before = this.comms.talk?.speaker;
 		this.comms = comms;
+		if (comms.talk && comms.talk.speaker !== before)
+			this.host.talkBegins(comms.talk.speaker.party);
 		this.unanswered = [...this.unanswered, ...missed].slice(-MISSED_KEPT);
 		if (ended) this.close(ended);
 		if (!effect) return;

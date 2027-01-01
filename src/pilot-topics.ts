@@ -231,6 +231,45 @@ export const PILOT_TOPICS: readonly TopicRow[] = [
 	]),
 ];
 
+const WORK = "Heard of any work?";
+
+/** What the people an incident left behind can be asked. The principal approved
+ *  every line: `docs/specs/communications.md` §11. */
+export const PEOPLE_TOPICS: readonly TopicRow[] = [
+	...inOrder("survivor", 10, [
+		{
+			topic: "home",
+			say: "How are you?",
+			answer: ["Better. I'm glad to be home."],
+			when: ({ own }) => own.home !== undefined,
+		},
+		{
+			topic: "ashore",
+			say: "How are you?",
+			answer: ["I'm all right here. It's quiet."],
+			when: ({ own }) => own.ashore !== undefined,
+		},
+		{
+			topic: "work",
+			say: WORK,
+			answer: ["{source} was short of {good}, {age} ago. I thought of you."],
+		},
+		{
+			topic: "no-work",
+			say: WORK,
+			answer: ["Nothing yet. I'll tell you when I do."],
+			when: ({ own }) => own.listening !== undefined,
+		},
+	]),
+	...inOrder("merchant", 10, [
+		{
+			topic: "work",
+			say: WORK,
+			answer: ["{source} had courier work, {age} ago. You might ask there."],
+		},
+	]),
+];
+
 /** Every topic a pilot can raise on the radio. */
 export const RADIO_TOPICS: readonly TopicRow[] = [
 	REQUEST_DOCKING,
@@ -238,4 +277,5 @@ export const RADIO_TOPICS: readonly TopicRow[] = [
 	OFFER_AID,
 	...DEMAND_REPLIES,
 	...PILOT_TOPICS,
+	...PEOPLE_TOPICS,
 ];

@@ -1,3 +1,4 @@
+import { clickYardOrder } from "./await-yard.mjs";
 import { installViewFraming } from "./view-placement.mjs";
 import { bootedGame, installViewPlacement, tally } from "../probe-guard.mjs";
 import { openJournal } from "./destination-run.mjs";
@@ -66,7 +67,10 @@ export async function probeRescueBerth(browser, origin, check) {
 	await page
 		.locator('[data-outfit-candidate="stock:rescue-berth/1/E"]')
 		.click();
-	await page.locator('[data-live-station-action="buy-module"]').click();
+	await clickYardOrder(
+		page,
+		page.locator('[data-live-station-action="buy-module"]'),
+	);
 	check(
 		"rescue berth bought and fitted through Equipment",
 		await page.evaluate(

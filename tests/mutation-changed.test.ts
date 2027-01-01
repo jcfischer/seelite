@@ -16,6 +16,7 @@ import {
 	mutationConcurrency,
 	mutationJobs,
 	mutationShard,
+	quickestFirst,
 	quickTests,
 	readShardSummary,
 	runDirs,
@@ -410,6 +411,43 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		expect(() => readFileSync(marker)).toThrow();
 	});
 
+	test("a mutant's run starts no other file once the first has failed, and fails if only a later one does", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-order-"));
+		const file = (name: string, passes: boolean) =>
+			writeFileSync(
+				join(dir, name),
+				`import { test, expect } from "bun:test";
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(join(dir, `${name}.ran`))}, "");
+test("one", () => expect(${passes}).toBe(true));`,
+			);
+		file("a.test.ts", true);
+		file("b.test.ts", false);
+		file("c.test.ts", true);
+		const run = (...tests: string[]) => {
+			const { command } = strykerConfig(
+				"src/a.ts",
+				[{ start: 1, end: 1 }],
+				tests,
+				"r",
+			).commandRunner;
+			return spawnSync("sh", ["-c", command], { cwd: dir }).status;
+		};
+		expect(run("b.test.ts", "a.test.ts")).not.toBe(0);
+		expect(() => readFileSync(join(dir, "a.test.ts.ran"))).toThrow();
+		expect(run("a.test.ts", "b.test.ts")).not.toBe(0);
+		expect(run("a.test.ts", "c.test.ts", "b.test.ts")).not.toBe(0);
+		expect(run("a.test.ts", "c.test.ts")).toBe(0);
+		expect(run("a.test.ts")).toBe(0);
+	});
+
+	test("the quickest test runs first, and one without a timing before it", () => {
+		const timings = { "slow.test.ts": 900, "quick.test.ts": 20 };
+		expect(
+			quickestFirst(["slow.test.ts", "quick.test.ts", "new.test.ts"], timings),
+		).toEqual(["new.test.ts", "quick.test.ts", "slow.test.ts"]);
+	});
+
 	test("the budget is optional, in whole minutes, and positive", () => {
 		expect(mutationBudget(undefined)).toBeUndefined();
 		expect(mutationBudget("25")).toBe(25 * 60_000);
@@ -598,8 +636,13 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 	test("CI shards the job so a large diff's ranges mutate on separate runners", () => {
 		const job = mutationJob().join("\n");
 		expect(job).toMatch(/fail-fast: false/);
-		expect(job).toMatch(/shard: \[1, 2, 3, 4\]/);
-		expect(job).toMatch(/total: \[4\]/);
+		const total = Number(/total: \[(\d+)\]/.exec(job)?.[1]);
+		const shards = /shard: \[([\d, ]+)\]/
+			.exec(job)?.[1]
+			.split(", ")
+			.map(Number);
+		expect(total).toBeGreaterThan(1);
+		expect(shards).toEqual(Array.from({ length: total }, (_, i) => i + 1));
 		expect(job).toMatch(
 			/MUTATION_SHARD: "\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\}"/,
 		);

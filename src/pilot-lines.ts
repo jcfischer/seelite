@@ -100,6 +100,22 @@ export const PILOT_VOICES = {
 		fight: "You shot at us. We're not talking to you.",
 		transit: "We're working here. Move along.",
 	},
+	survivor: {
+		kind: "survivor",
+		opening: "Hello again. It's good to hear from you.",
+		goodbye: "Take care out there.",
+		attacked: "You shot at me. I'm not talking to you.",
+		fight: "",
+		transit: "",
+	},
+	buyer: {
+		kind: "merchant",
+		opening: "You sold me a flight recording. What can I do for you?",
+		goodbye: "{name} {does} out.",
+		attacked: "",
+		fight: "",
+		transit: "",
+	},
 	station: {
 		kind: "station",
 		opening: "{name} approach control. Go ahead.",
@@ -109,6 +125,48 @@ export const PILOT_VOICES = {
 		transit: "",
 	},
 } as const satisfies Record<string, PilotVoice>;
+
+/** What a rescued survivor says when the pilot meets them again. The principal
+ *  approved every line: `docs/specs/communications.md` §11. */
+export const SURVIVOR_LINES = {
+	broughtHome:
+		"It's you. You brought me home from the {ship}. I haven't forgotten.",
+	ashore: "You got me out of the {ship}. I'm safe here, and that's your doing.",
+	promised: "I'm still counting on you to get me to {home}.",
+	broken:
+		"You got me out of the {ship}, but you never took me home as you promised.",
+	tipDeclined: "You turned down my tip. No hard feelings.",
+	again: PILOT_VOICES.survivor.opening,
+} as const;
+
+/** What the buyer of a flight recording says, by how the deal stands (§11). */
+export const BUYER_LINES = {
+	binding:
+		"The recording is mine alone for another {time}. I'm holding you to that.",
+	broken:
+		"That recording was meant for me alone, and now the {buyer} has it too.",
+	noTips: "You'll get no tips from me for a while.",
+	forgiven:
+		"I haven't forgotten about that recording, but we can do business again.",
+	kept: "As far as I know, you kept that recording between us. Thank you.",
+	sold: PILOT_VOICES.buyer.opening,
+	shared: "You gave me that recording for nothing. Thank you.",
+	onFile: "Your flight recording is on file. Thank you for bringing it in.",
+} as const;
+
+/** What approach control thanks a pilot for (§11). */
+export const STATION_THANKS = {
+	"cargo-returned": "{name} {does}. Thanks for returning our {good}. Go ahead.",
+	"report-carried":
+		"{name} {does}. Thanks for the report you carried in. Go ahead.",
+} as const;
+
+/** What the Comms page keeps of a remark. */
+export const REMARK_LINES = {
+	"cargo-returned": "You returned their {good}.",
+	"report-carried": "You carried in a distress report.",
+	"tip-declined": "You turned down their tip.",
+} as const;
 
 export type VoiceId = keyof typeof PILOT_VOICES;
 

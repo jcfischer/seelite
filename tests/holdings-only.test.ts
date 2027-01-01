@@ -16,6 +16,7 @@ const OUTSIDE_HOLDINGS = [
 	"advanceTo",
 	"advanceWorldSteps",
 	"armMissingShipment",
+	"assaulted",
 	"called",
 	"chargeOffence",
 	"commitFreight",
@@ -56,7 +57,9 @@ const OUTSIDE_HOLDINGS = [
 	"hearOverdue",
 	"recordDestinationReport",
 	"recordShipmentClue",
+	"rememberContact",
 	"rememberIncident",
+	"rememberTalk",
 	"repairCapability",
 	"reserveMissingShipment",
 	"setDepositRow",
@@ -65,11 +68,13 @@ const OUTSIDE_HOLDINGS = [
 	"setLegalWitnesses",
 	"settleIncident",
 	"shotDown",
+	"stationRemembers",
 	"visit",
 	"visitStation",
 	"withLiveScene",
 	"withRefineryQueue",
 	"withShipment",
+	"writePerson",
 ];
 
 const READERS_OF_UNDECLARED_RESULT = [

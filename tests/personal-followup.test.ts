@@ -13,6 +13,7 @@ import { HULL_SPECS } from "../src/hull";
 import { emptyPending } from "../src/ladder";
 import { canPostJobs, cargoOf } from "../src/jobs";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
+import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import { journalBody, journalSections } from "../src/requests-view";
 import {
 	newCommanderRecord,
@@ -335,12 +336,21 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(Object.keys(g.holdings.requests.arcsById)).toEqual([CAPTAIN]);
 	});
 
-	test("declining leaves the rescue as it was and is not offered again", () => {
+	test("declining is remembered by the captain, changes nothing else, and is not offered again", () => {
 		let g = rescued();
-		const memory = memoryOf(g);
+		const { contacts, ...memory } = memoryOf(g)!;
 		g = press(g, home, "drop-arc", CAPTAIN);
 		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
-		expect(memoryOf(g)).toEqual(memory);
+		const after = memoryOf(g)!;
+		expect({ ...after, contacts }).toEqual({ ...memory, contacts });
+		expect(after.contacts).toEqual([
+			{
+				...contacts[0],
+				remarks: [
+					{ topic: "tip-declined", kind: "refusal", atS: g.world.gameTime },
+				],
+			},
+		]);
 		g = dockAt(reload(g), home);
 		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
 		expect(
@@ -436,11 +446,14 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		).toBeNull();
 	});
 
-	test("a captain the pilot turns out to have attacked withdraws the tip", () => {
+	test.each<[string, Partial<MissingShipmentRow>]>([
+		["destroyed", { attack: { byPilot: true } }],
+		["attacked", { assaultedByPilot: true }],
+	])("a captain whose ship the pilot %s withdraws the tip", (_, mark) => {
 		const g = rescued();
 		const world = structuredClone(g.world);
 		const row = world.galaxies[0].missingShipments[0];
-		row.attack = { ...row.attack!, byPilot: true };
+		Object.assign(row, mark);
 		expect(
 			dockAt({ ...g, world }, refinery).holdings.requests.arcsById[CAPTAIN],
 		).toMatchObject({

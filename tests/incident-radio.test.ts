@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CommsControl, type CommsHost } from "../src/comms-control";
+import { CommsControl } from "../src/comms-control";
 import { carrierName } from "../src/carrier-name";
 import { drawIncidentCause } from "../src/incident-cause";
 import { deliveryDueS } from "../src/incident-time";
@@ -19,6 +19,7 @@ import { laterCase } from "./helpers/later-case";
 import { incident } from "./helpers/shipment-incident";
 import { liveGame } from "./lib/game-methods";
 import { offerAid } from "./helpers/offer-aid";
+import { quietCommsHost } from "./lib/quiet-comms-host";
 
 const SYSTEM = 18;
 const { record, binding, armed, lost, found } = laterCase(SYSTEM);
@@ -148,15 +149,10 @@ describe("offering help on the radio", () => {
 	let ship = beside(found);
 	let radio: CommsControl;
 	const said: string[] = [];
-	const host: CommsHost = {
+	const host = quietCommsHost({
 		gameTime: () => world.gameTime,
-		inFlight: () => true,
-		fitted: () => true,
-		onScreen: () => true,
-		missileIncoming: () => false,
 		who: () => ({ distanceKm: 0.06, onScanner: true, firedOn: false }),
 		targetId: () => crewOf(world)?.contactId ?? null,
-		reach: () => null,
 		target: () => {
 			const crew = crewOf(world);
 			return (
@@ -177,9 +173,6 @@ describe("offering help on the radio", () => {
 				{ ship, gear: STOCK_SCOOP },
 				world.gameTime,
 			),
-		requestDocking: () => "",
-		answerDemand: () => "",
-		hearReport: () => {},
 		offerAid: () => {
 			const offered = offerAid(
 				world,
@@ -192,8 +185,7 @@ describe("offering help on the radio", () => {
 			return AID_ANSWERS[offered.answer];
 		},
 		shipSays: (text) => said.push(text),
-		tone: () => {},
-	};
+	});
 	const open = (from: WorldState, offKm: number) => {
 		world = from;
 		ship = beside(from, offKm);

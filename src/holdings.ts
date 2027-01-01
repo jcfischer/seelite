@@ -41,6 +41,7 @@ import { type AidAnswer, planIncidentAid } from "./incident-aid";
 import { findShipment, withShipment } from "./missing-shipment-rows";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
+import { rememberDeclinedTip } from "./people-talk";
 import { reconcileRescueBerths } from "./rescue-berth";
 import { demandedLot } from "./raider-demand";
 import {
@@ -599,7 +600,13 @@ function settle(
 		requests: result.state,
 		ladders,
 	};
-	if (!result.mark) return { holdings: next, world, signals };
+	const told = rememberDeclinedTip(
+		world,
+		{ before: holdings.requests, after: result.state },
+		event.id,
+		event.at,
+	);
+	if (!result.mark) return { holdings: next, world: told, signals };
 	// §4's mark, through the module's own writer and with the **flown** hull's
 	// hold (#182) — the same figure the till uses. The row is stamped in game
 	// minutes and the envelope in seconds; this is the one conversion.

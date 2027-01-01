@@ -24,11 +24,15 @@ export const writeTimings = (files) => {
 	);
 };
 
+/** How many shards the workflow's unit job has, whatever other jobs have. */
+export const unitShardCount = (workflow) =>
+	Number(
+		workflow.match(/^ {2}unit:\n(?:(?: {4}.*)?\n)*? +total: \[(\d+)\]$/m)?.[1],
+	);
+
 export const readShards = (dir) => {
-	const expected = Number(
-		readFileSync(".github/workflows/ci.yml", "utf8").match(
-			/^\s+total: \[(\d+)\]$/m,
-		)?.[1],
+	const expected = unitShardCount(
+		readFileSync(".github/workflows/ci.yml", "utf8"),
 	);
 	const shards = readdirSync(dir)
 		.filter((name) => SHARD_ARTIFACT.test(name))

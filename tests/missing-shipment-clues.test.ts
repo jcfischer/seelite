@@ -34,6 +34,7 @@ import {
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
+import { industrialIncident } from "./helpers/freight-voyage";
 import { carriers, incident } from "./helpers/shipment-incident";
 
 const { record, binding, due, reserved, lost, stationName } = incident(47, 2);
@@ -454,6 +455,17 @@ test("the notice is the destination's alone, and needs a report", () => {
 	expect(
 		noticeAt(hear.sweep(lost, now), binding.to, binding.system),
 	).toBeNull();
+});
+
+test("a lost manifest reports the missed delivery without claiming a present shortage or replenishment", () => {
+	const { world, binding: b } = industrialIncident();
+	const missed = advanceTo(world, b.arrivalAtS + 1);
+	const port = { galaxy: b.galaxy, system: b.system, stationId: b.to };
+	const heard = recordDestinationReport(missed, port, missed.gameTime);
+	const from = stationName(b.from);
+	expect(noticeAt(heard, b.to, b.system)).toBe(
+		`${b.tonnes} t of ${b.good} from ${from} never arrived. Last route ${from} → ${stationName(b.to)}.`,
+	);
 });
 
 test("a shortfall decayed to nothing reads as made up", () => {

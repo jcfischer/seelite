@@ -32,6 +32,9 @@ export async function yardSwitchProbe(
 			reserve,
 			money.fromNumber(31.25),
 		);
+		const { freighterPilot } = await import(
+			"/scripts/lib/commander-fixture.ts"
+		);
 		const planned = startYard(
 			withAccount(record.state, acquired),
 			galaxyIndex,
@@ -56,7 +59,11 @@ export async function yardSwitchProbe(
 				money.fromNumber(9000),
 			),
 		);
-		const commander = { ...record, state, dockedAt: stationKey };
+		const commander = freighterPilot({
+			...record,
+			state,
+			dockedAt: stationKey,
+		});
 		await g.save.backend.writeMany(
 			g.save.defaultSlot,
 			["live", "lastDocked"],
@@ -69,7 +76,7 @@ export async function yardSwitchProbe(
 			keep,
 			reserve,
 			cost: String(acquired.basis.Alloys.cost),
-			banked: String(acquired.bankedTrade),
+			banked: String(accountOf(commander.state).bankedTrade),
 		};
 	});
 	const state = () =>

@@ -41,6 +41,7 @@ import { makeSystem } from "../src/sim";
 import { freightLoadId } from "../src/freight-state";
 
 import { handOverEnvelope } from "../src/holdings";
+import { remarkOf } from "../src/meeting";
 import { quoteShipmentClaim } from "../src/missing-shipment-handoff";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { applyHoldEvent } from "../src/holdings";
@@ -1457,6 +1458,13 @@ test("a claimed tonne credits physical stock once and pays the existing claim ac
 			moved.world.galaxies[0].missingShipments[0].claim!.rewardCr,
 	);
 	const destination = f.voyage.to;
+	expect(moved.world.galaxies[0].knownPeople).toEqual([
+		{
+			id: destination,
+			lastAtS: world.gameTime,
+			remarks: [remarkOf("cargo-returned", world.gameTime, f.binding.good)],
+		},
+	]);
 	expect(
 		moved.world.galaxies[0].freight!.stations[destination].goods[
 			f.binding.good
@@ -1526,6 +1534,9 @@ for (const [receivingGalaxy, producedFirst] of [
 		const moved = handOverEnvelope(before, transfer);
 		expect(moved.commander.state.credits).toBeGreaterThan(
 			before.commander.state.credits,
+		);
+		expect(moved.world.galaxies.flatMap((g) => g.knownPeople ?? [])).toEqual(
+			[],
 		);
 		const key = carrierKey(fence.record.index, station.localCarrierId);
 		expect(

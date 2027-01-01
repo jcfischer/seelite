@@ -319,6 +319,12 @@ export function quickTests(
 	);
 }
 
+/** The same tests, by recorded unit time: the quicker a test, the sooner it can end a mutant's run. One with no timing yet comes first. */
+export const quickestFirst = (
+	tests: readonly string[],
+	timings: Readonly<Record<string, number>>,
+): string[] => [...tests].sort((a, b) => (timings[a] ?? 0) - (timings[b] ?? 0));
+
 /** Include tested src TypeScript with a headless runtime closure. Exclude shaders, DOM/canvas/audio/browser API references, external runtime packages (including Three), unresolved imports and their importers, even when geometry tests reach them. Type-only package imports are harmless. */
 export function mutableReason(file: string, index: ModuleIndex): string | null {
 	if (!SOURCE.test(file) || /(?:\.d|\.test)\.ts$/.test(file))
@@ -657,7 +663,7 @@ export function spikeIgnorePatterns(paths: string[]): string[] {
 	return patterns;
 }
 
-/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, stopping at the first failure. */
+/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, the first file alone and then the others together, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
 	ranges: LineRange[],
@@ -672,7 +678,13 @@ export function strykerConfig(
 	return {
 		testRunner: "command",
 		commandRunner: {
-			command: `bun test --bail --timeout=60000 ${tests.map(shellQuote).join(" ")}`,
+			command: [tests.slice(0, 1), tests.slice(1)]
+				.filter((files) => files.length > 0)
+				.map(
+					(files) =>
+						`bun test --bail --timeout=60000 ${files.map(shellQuote).join(" ")}`,
+				)
+				.join(" && "),
 		},
 		coverageAnalysis: "off",
 		mutate: ranges.map(({ start, end }) => `${file}:${start}-${end}`),
@@ -742,16 +754,18 @@ function mutateFile(
 		remainingMs,
 		changedTests,
 		tempDirName,
+		timings,
 	}: {
 		tempDirName: string;
 		outDir: string;
 		concurrency: number;
 		remainingMs: number;
 		changedTests: ReadonlySet<string>;
+		timings: Readonly<Record<string, number>>;
 	},
 ): { record?: MutationRecord; failures: string[]; timedOut?: boolean } {
 	const failures: string[] = [];
-	const tests = testsFor(file, index, { changedTests });
+	const tests = quickestFirst(testsFor(file, index, { changedTests }), timings);
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
 	const fileStarted = performance.now();
@@ -930,6 +944,9 @@ async function main(): Promise<number> {
 		"--",
 		"src",
 	]);
+	const timings: Record<string, number> = existsSync(UNIT_TIMINGS)
+		? JSON.parse(readFileSync(UNIT_TIMINGS, "utf8")).files
+		: {};
 	const changedTests = quickTests(
 		git([
 			"diff",
@@ -942,9 +959,7 @@ async function main(): Promise<number> {
 			"--",
 			"tests",
 		]).split("\0"),
-		existsSync(UNIT_TIMINGS)
-			? JSON.parse(readFileSync(UNIT_TIMINGS, "utf8")).files
-			: {},
+		timings,
 	);
 	const { outDir, tempDirName } = runDirs(
 		process.env.MUTATION_LOCAL_SHARD === "1",
@@ -1015,6 +1030,7 @@ async function main(): Promise<number> {
 				remainingMs,
 				changedTests,
 				tempDirName,
+				timings,
 			}),
 	)) {
 		failures.push(...result.failures);

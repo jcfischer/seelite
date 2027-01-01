@@ -87,6 +87,7 @@ export interface MissingShipmentRow {
 	boundAtS: number;
 	phase: "scheduled" | "attacked" | "lost" | "freed";
 	attack?: ShipmentAttack;
+	assaultedByPilot?: true;
 	clock?: IncidentClock;
 	cause?: StoredCause;
 	loss?: {
@@ -483,6 +484,7 @@ export function parseMissingShipment(
 		"timeline",
 		"cause",
 		"attack",
+		"assaultedByPilot",
 		"clock",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
@@ -501,6 +503,11 @@ export function parseMissingShipment(
 			!isClock(r.clock, b.lossAtS, INCIDENT_WRECK_S, now))
 	)
 		return fail();
+	if (
+		r.assaultedByPilot !== undefined &&
+		(r.assaultedByPilot !== true || now < b.departureAtS || r.attack?.trap)
+	)
+		return fail("inconsistent attack by the pilot");
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
 	if (b.lateS !== undefined && !isLateAttack(r, now))
 		return fail("a delay without a running attack");
@@ -602,12 +609,12 @@ export function parseMissingShipment(
 	}
 	if (r.attack !== undefined) parseAttack(seed, r, now, validateOnce);
 	if (r.phase === "freed") {
-		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 		return structuredClone(r) as MissingShipmentRow;
 	}
 	if (r.cause === "failure") {
 		parseAdrift(seed, r, b.lossAtS, now);
-		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 		return structuredClone(r) as MissingShipmentRow;
 	}
 	const expiredAtS = parseTimeline(
@@ -626,7 +633,7 @@ export function parseMissingShipment(
 		(done && !afterLoss(r.resolvedAtS))
 	)
 		return fail();
-	parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+	parseIncidentMemory(r.memory, r as MissingShipmentRow, now, seed);
 	if (r.rescue?.unanswered && passageAnswered(r as MissingShipmentRow))
 		return fail();
 	return structuredClone(r) as MissingShipmentRow;

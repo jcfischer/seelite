@@ -11,6 +11,7 @@ import {
 } from "./ship-condition";
 import type { TrafficActor } from "./station-traffic";
 import {
+	ASSAULT_FIRE_S,
 	type Engagement,
 	impactCauseOf,
 	impactOutcome,
@@ -65,6 +66,7 @@ interface Landed {
 	assault: AssaultAct | null;
 	cause: Provenance;
 	offends: boolean;
+	meant: boolean;
 	collision?: { pilotDead: boolean };
 }
 
@@ -84,6 +86,9 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			assault: step.assaultCrossed ? "sustained fire" : null,
 			cause: PLAYER_KILL,
 			offends: true,
+			meant:
+				fight.landedFireS < ASSAULT_FIRE_S &&
+				step.engagement.landedFireS >= ASSAULT_FIRE_S,
 		};
 	}
 	if (hit.by === "missile") {
@@ -104,6 +109,7 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			assault: assaults ? "missile hit" : null,
 			cause: byPilot ? PLAYER_KILL : OTHER_MISSILE,
 			offends: byPilot,
+			meant: byPilot,
 		};
 	}
 	const { pos, vel, impacts } = hit.step;
@@ -121,6 +127,7 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			? impactCauseOf(impacts, PLAYER_SHIP_ID)
 			: PLAYER_KILL,
 		offends: false,
+		meant: false,
 		collision: { pilotDead: hit.pilotDead },
 	};
 }
@@ -130,13 +137,19 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
  * lost, and what follows outside the fight, to be applied in the order given.
  * The victim hails first. An offence comes after the transitions of the same
  * act and is charged against the carrier's row as it stood before them. The
- * assault is latched on the fight, charged or lawful, so it comes once.
+ * assault is latched on the fight, charged or lawful, so it comes once. `meant` is
+ * the same act whatever the law makes of it: sustained fire, or a missile.
  */
 export function hitCarrier(
 	fight: Engagement,
 	hit: CarrierHit,
 	{ actor, condition: from, now }: StruckCarrier,
-): { fight: Engagement; lost: boolean; consequences: CarrierConsequence[] } {
+): {
+	fight: Engagement;
+	lost: boolean;
+	meant: boolean;
+	consequences: CarrierConsequence[];
+} {
 	const landed = land(fight, hit);
 	const { collision, cause, offends, returnFire } = landed;
 	const outcome = impactOutcome(fight.condition, landed.fight.condition, from);
@@ -177,7 +190,7 @@ export function hitCarrier(
 				text: `${actor.callsign} disabled in a collision — running home`,
 			});
 	}
-	return { fight: landed.fight, lost, consequences };
+	return { fight: landed.fight, lost, meant: landed.meant, consequences };
 }
 
 export type CarrierOffence = Extract<CarrierConsequence, { kind: "offence" }>;

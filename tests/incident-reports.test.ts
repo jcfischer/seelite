@@ -39,6 +39,7 @@ import {
 import { idleIncident } from "./helpers/idle-incident";
 import { incidentGame } from "./helpers/incident-game";
 import { incident } from "./helpers/shipment-incident";
+import { quietCommsHost } from "./lib/quiet-comms-host";
 
 const voyage = incident(47, 1);
 const { system } = voyage.binding;
@@ -357,30 +358,21 @@ describe("the station radio", () => {
 			opening: ["Go ahead."],
 			goodbye: "Out.",
 		};
-		const radio = new CommsControl({
-			gameTime: () => world.gameTime,
-			inFlight: () => true,
-			fitted: () => true,
-			onScreen: () => true,
-			missileIncoming: () => false,
-			who: () => ({ distanceKm: 10, onScanner: true, firedOn: false }),
-			targetId: () => station.id,
-			reach: () => null,
-			target: () => ({
-				crewed: true,
-				speaker,
-				distanceKm: 10,
-				busy: null,
-				attacked: false,
+		const radio = new CommsControl(
+			quietCommsHost({
+				gameTime: () => world.gameTime,
+				who: () => ({ distanceKm: 10, onScanner: true, firedOn: false }),
+				targetId: () => station.id,
+				target: () => ({
+					crewed: true,
+					speaker,
+					distanceKm: 10,
+					busy: null,
+					attacked: false,
+				}),
+				facts: (party) => stationReportFacts(world, 0, party.id),
 			}),
-			facts: (party) => stationReportFacts(world, 0, party.id),
-			requestDocking: () => "",
-			offerAid: () => "",
-			answerDemand: () => "",
-			hearReport: () => {},
-			shipSays: () => {},
-			tone: () => {},
-		});
+		);
 		radio.step(0);
 		radio.talk();
 		radio.step(20);

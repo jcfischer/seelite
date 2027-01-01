@@ -10,6 +10,8 @@ import { generateGalaxy } from "./galaxy";
 import { lostAtS } from "./incident-attack";
 import { attackedPos } from "./incident-attack-place";
 import { INCIDENT_INTERVENTION_S } from "./incident-time";
+import { stationRemembers } from "./known-people";
+import { remarkOf } from "./meeting";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { STATION_LAWFUL } from "./station";
@@ -192,7 +194,15 @@ export function visitStation(
 			.filter((r) => r.holder === here && r.source === here)
 			.map((r) => ({ ...r, holder: COURIER })),
 	);
-	return withReports(world, galaxy, picked);
+	const told = delivered.length
+		? stationRemembers(
+				world,
+				galaxy,
+				here,
+				remarkOf("report-carried", world.gameTime),
+			)
+		: world;
+	return withReports(told, galaxy, picked);
 }
 
 /** `world` without what the pilot's ship was carrying, for a ship that is lost. */

@@ -7,7 +7,7 @@ import {
 import { shipmentHandedOver } from "../src/missing-shipment-handoff";
 import { memoryIncidentId, withShipment } from "../src/missing-shipment-rows";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
-import { shotDown, withoutWreckTonne } from "../src/shot-freighter";
+import { assaulted, shotDown, withoutWreckTonne } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
 import { departShipmentSystem, type WorldState } from "../src/world-state";
 import {
@@ -113,6 +113,58 @@ describe("a freighter the pilot destroys", () => {
 		expect(later.galaxies[0].missingShipments).toEqual([]);
 		expect(later.galaxies[0].freedShortages).toHaveLength(1);
 		expect(reload(later)).toEqual(later);
+	});
+});
+
+describe("a freighter the pilot attacks", () => {
+	const hit = (world: WorldState) => assaulted(world, record, shot);
+
+	test("is remembered through the loss to somebody else, and a reload", () => {
+		const struck = incident.assaulted(
+			facts(taken, during, { km: 1, scene: sceneOf(taken) }),
+			shot,
+		)!;
+		expect(rowOf(struck)).toEqual({ ...rowOf(taken), assaultedByPilot: true });
+		const lost = reload(
+			incident.endAttack(
+				facts(reload(struck), during + 1, { km: 1, scene: sceneOf(taken) }),
+				"lost",
+			),
+		);
+		expect(rowOf(lost)).toMatchObject({
+			phase: "lost",
+			assaultedByPilot: true,
+		});
+		expect(rowOf(lost).attack!.byPilot).toBeUndefined();
+	});
+
+	test("on its way is remembered from the moment it departs", () => {
+		const now = binding.departureAtS;
+		const struck = hit(at(armed, now));
+		expect(rowOf(struck).assaultedByPilot).toBe(true);
+		expect(reload(struck)).toEqual(struck);
+		const soon = at(armed, now - 1);
+		expect(hit(soon)).toBe(soon);
+	});
+
+	test("is written once", () => {
+		const struck = hit(taken);
+		expect(hit(struck)).toBe(struck);
+		const again = facts(struck, during, { km: 1, scene: sceneOf(taken) });
+		expect(incident.assaulted(again, shot)).toBeNull();
+	});
+
+	test.each<[string, Partial<typeof shot>]>([
+		["another ship", { key: `${binding.key}x` as typeof binding.key }],
+		["its replacement", { instance: binding.instance + 1 }],
+	])("is not %s", (_, other) => {
+		expect(assaulted(taken, record, { ...shot, ...other })).toBe(taken);
+	});
+
+	test("is not one that is gone, nor one in a system without an incident", () => {
+		expect(hit(fought)).toBe(fought);
+		const elsewhere = { galaxy: 0, index: binding.system + 1 };
+		expect(assaulted(taken, elsewhere, shot)).toBe(taken);
 	});
 });
 
@@ -254,9 +306,45 @@ describe("its saved row", () => {
 		expect(() => read(rowOf(world), now, edit)).toThrow();
 	});
 
+	test.each<[string, unknown]>([
+		["a text", "true"],
+		["a number", 1],
+		["false", false],
+		["null", null],
+	])("is refused with %s for the pilot's attack", (_, mark) => {
+		const edit = (r: Record<string, any>) => (r.assaultedByPilot = mark);
+		expect(() => read(rowOf(taken), during, edit)).toThrow(
+			"attack by the pilot",
+		);
+	});
+
+	test("is refused when the pilot attacked it before it departed, or attacked a trap", () => {
+		const hit = (r: Record<string, any>) => (r.assaultedByPilot = true);
+		const departs = binding.departureAtS;
+		expect(() => read(rowOf(armed), departs, hit)).not.toThrow();
+		expect(() => read(rowOf(armed), departs - 1, hit)).toThrow(
+			"attack by the pilot",
+		);
+		expect(() =>
+			read(rowOf(taken), during, (r) => {
+				hit(r);
+				r.attack.trap = true;
+			}),
+		).toThrow("attack by the pilot");
+	});
+
 	test("is refused when it ended early at the very time of the attack", () => {
 		const edit = (r: Record<string, any>) => (r.attack.endedAtS = onset);
 		expect(() => read(rowOf(early), onset, edit)).toThrow();
+	});
+
+	test("is refused when it got away and its memory is broken", () => {
+		const freed = incident.endAttack(
+			facts(taken, during, { km: 1, scene: sceneOf(taken) }),
+			"freed",
+		);
+		expect(read(rowOf(freed), during)).toEqual(rowOf(freed));
+		expect(() => read(rowOf(freed), during, (r) => (r.memory = {}))).toThrow();
 	});
 
 	test("is refused when a freighter under attack names the pilot", () => {

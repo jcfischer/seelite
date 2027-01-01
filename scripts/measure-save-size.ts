@@ -33,6 +33,9 @@ import { buildSaveSizeWorld, type Tier } from "./lib/save-size-world";
 
 import { GALAXY_COUNT } from "../src/world-state";
 import { generateGalaxy } from "../src/galaxy";
+import { PEOPLE_KEPT, REMARKS_KEPT } from "../src/conversation";
+import { COMMODITIES } from "../src/market";
+import { remarkOf } from "../src/meeting";
 import { fieldRocks, systemFields } from "../src/asteroid-field";
 import { depositKey } from "../src/deposit-state";
 import { generateContents } from "../src/system";
@@ -372,6 +375,45 @@ priceDeposits(
 	"P1 heavy play: 20 fields worked, survey on row",
 );
 priceDeposits("T6", 1, 3, true, "P3 typical: 3 fields worked, survey on row");
+
+function pricePeople(galaxies: number) {
+	const tier = TIERS.find((t) => t.name.startsWith("T6"))!;
+	const bare = build(tier);
+	const { name: good } = COMMODITIES.reduce((a, b) =>
+		b.name.length > a.name.length ? b : a,
+	);
+	const full = build(tier, (world) => {
+		const atS = world.gameTime;
+		const remarks = Array.from({ length: REMARKS_KEPT }, () =>
+			remarkOf("cargo-returned", atS, good),
+		);
+		for (let g = 0; g < galaxies; g++) {
+			const system = generateGalaxy(SEED, g).systems[0];
+			const [station] = generateContents(system).stations;
+			const key = `${system.index}:${station.localCarrierId}`;
+			world.galaxies[g].knownPeople = Array.from(
+				{ length: PEOPLE_KEPT },
+				(_, voyage) => ({
+					id: `${g}:${key}/traffic-00:0:${voyage}/Freighter survivor`,
+					lastAtS: atS,
+					remarks,
+					rescued: {
+						how: "attacked" as const,
+						place: { galaxy: g, system: system.index, stationId: station.id },
+						thanked: true as const,
+					},
+				}),
+			);
+		}
+	});
+	const added = ((full.bytes - bare.bytes) * 2) / 1024;
+	console.log(
+		`People list full in ${galaxies} of ${GALAXY_COUNT} galaxies, every remark used: +${added.toFixed(1)} KiB UTF-16 on T6's ${bare.kibUtf16}, ${full.kibUtf16} in all`,
+	);
+}
+console.log();
+pricePeople(1);
+pricePeople(GALAXY_COUNT);
 
 import { capabilitySaveCase } from "./lib/capability-save-case";
 export { capabilitySaveCase } from "./lib/capability-save-case";

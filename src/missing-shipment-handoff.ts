@@ -25,6 +25,8 @@ import {
 	withShipment,
 } from "./missing-shipment-rows";
 import { type MissingShipmentRow } from "./missing-shipment-state";
+import { stationRemembers } from "./known-people";
+import { remarkOf } from "./meeting";
 import { bindsAt, distrustedAt } from "./recording-promise";
 import {
 	BERTH_STEPS,
@@ -191,6 +193,22 @@ function titleRefusal(
 		? null
 		: "No lawful market buys claimed cargo.";
 }
+
+const thanked = (
+	world: WorldState,
+	{ galaxy, system, stationId }: ShipmentPort,
+	good: string,
+	at: number,
+): WorldState =>
+	stationRemembers(
+		world,
+		galaxy,
+		carrierKey(
+			system,
+			stationAt(world.seed, galaxy, system, stationId).station!.localCarrierId,
+		),
+		remarkOf("cargo-returned", at, good),
+	);
 
 export function tonnePriceCr(
 	world: WorldState,
@@ -506,6 +524,7 @@ export function shipmentHandedOver(
 				: {}),
 		});
 		if (out.refused) return world;
+		if (item === "cargo") return thanked(out.world, port, row.binding.good, at);
 		return item === "cargo-fence"
 			? supplyFence(out.world, row, port, { at, holdT, stock: false })
 			: out.world;
@@ -513,7 +532,12 @@ export function shipmentHandedOver(
 	if (item === "cargo-fence")
 		return supplyFence(moved, row, port, { at, holdT, stock: true });
 	return item === "cargo"
-		? relieveShortage(moved, galaxy, row, at, holdT)
+		? thanked(
+				relieveShortage(moved, galaxy, row, at, holdT),
+				port,
+				row.binding.good,
+				at,
+			)
 		: moved;
 }
 

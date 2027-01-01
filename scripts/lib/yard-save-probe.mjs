@@ -71,14 +71,17 @@ export async function yardSaveProbe(page, origin, check) {
 			cash: signedMoney.fromNumber(200000),
 		};
 		account = acquire(account, "Alloys", 1.5, money.fromNumber(17.3));
-		const state = withAccount(save.commander.state, account);
-		const commander = {
+
+		const { freighterPilot } = await import(
+			"/scripts/lib/commander-fixture.ts"
+		);
+		const commander = freighterPilot({
 			...save.commander,
-			state,
+			state: withAccount(save.commander.state, account),
 			galaxyIndex: 0,
 			systemIndex: home.index,
 			dockedAt: carrierKey(home.index, station.localCarrierId),
-		};
+		});
 		await g.save.backend.writeMany(
 			g.save.defaultSlot,
 			["live", "lastDocked"],
@@ -92,9 +95,7 @@ export async function yardSaveProbe(page, origin, check) {
 	phase("open shipyard controls");
 	await page.evaluate(async ({ station }) => {
 		const g = window.__seelite;
-		const { TOP_RUNGS } = await import("/src/ladder.ts");
-		g.yardManufacture = true;
-		g.rungs = () => TOP_RUNGS;
+
 		if (
 			g.dockPhase !== "docked" ||
 			g.dockedStationContext()?.stationKey !== station

@@ -1,5 +1,6 @@
 import { cpus, loadavg } from "node:os";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import {
 	hullBox,
 	IDENTITY_AXES,
@@ -104,8 +105,6 @@ for (const form of ["a", "b", "c", "d"] as const) {
 		console.log(JSON.stringify(row));
 	}
 }
-writeFileSync(
-	process.argv[2] ??
-		"/Users/fischer/work/cyphr/spark/seelite-looks/1539/collision-cost.json",
-	JSON.stringify(report, null, 2),
-);
+const out = process.argv[2] ?? "probe-shots/refinery-collision-cost.json";
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, JSON.stringify(report, null, 2));

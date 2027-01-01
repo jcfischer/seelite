@@ -3,6 +3,7 @@ import {
 	addMissing,
 	judgeTimings,
 	timingsReport,
+	unitShardCount,
 } from "../scripts/lib/unit-timings.mjs";
 
 const NEW_HEAVY = "tests/new-heavy.test.ts";
@@ -130,4 +131,16 @@ test("a shard with no listed file to compare with is refused, not judged", () =>
 			exists: () => true,
 		}),
 	).toThrow("shard 1");
+});
+
+test("the shard count is the unit job's own, whatever another job's matrix says", () => {
+	const job = (name: string, total: number) =>
+		`  ${name}:\n    strategy:\n      matrix:\n\n        total: [${total}]\n`;
+	const mutation = job("mutation-changed", 6);
+	const unit = job("unit", 4);
+	expect(unitShardCount(`jobs:\n${mutation}${unit}`)).toBe(4);
+	expect(unitShardCount(`jobs:\n${unit}${mutation}`)).toBe(4);
+	expect(
+		unitShardCount(`jobs:\n  unit:\n    steps: []\n${mutation}`),
+	).toBeNaN();
 });

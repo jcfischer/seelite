@@ -33,6 +33,7 @@ const WRITERS = [
 	"settleFreightAway",
 	"armMissingShipment",
 	"hearOverdue",
+	"rememberTalk",
 	"countShipmentJump",
 	"departShipmentSystem",
 	"recordShipmentDeparture",
@@ -676,6 +677,7 @@ describe("the Game's world writes", () => {
 			"reconcileRescueBerths",
 			"shipmentHandedOver",
 			"rememberIncident",
+			"rememberDeclinedTip",
 			"transferIncidentCopy",
 			"withShipment",
 		];

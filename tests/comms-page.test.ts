@@ -382,10 +382,19 @@ test("a rescued survivor is met by the ship they came from, with what is remembe
 			receipts: [],
 		},
 	};
-	const people = metPeople(
-		[row, { binding: row.binding }] as never,
-		() => "RAANAR",
-	);
+	const people = metPeople([
+		{
+			party: {
+				id: "0:2:station-trade/tr-1:0:4/Freighter survivor",
+				type: "person",
+				name: "Survivor of the RAANAR",
+				does: null,
+			},
+			atS: 100,
+			remarks: [{ topic: "tip-declined", kind: "refusal", atS: 200 }],
+			row,
+		},
+	] as never);
 	expect(people).toHaveLength(1);
 	expect(people[0].party.name).toBe("Survivor of the RAANAR");
 	expect(people[0].party.id).toEndWith("/Freighter survivor");
@@ -393,5 +402,6 @@ test("a rescued survivor is met by the ship they came from, with what is remembe
 	expect(people[0].parts.flatMap((p) => p.lines.map((l) => l.text))).toEqual([
 		"Asked for passage home to QUERIOR.",
 		"Passage to QUERIOR: settled.",
+		"You turned down their tip.",
 	]);
 });
