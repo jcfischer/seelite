@@ -13,6 +13,9 @@ export async function startCall(lure) {
 		"/src/incident-attack.ts"
 	);
 	const traffic = await import("/src/station-traffic.ts");
+	const { pairedIncidentTime } = await import(
+		"/scripts/lib/paired-incident-time.mjs"
+	);
 	const dt = g.units.MAX_DT;
 	cancelAnimationFrame(g.animationFrame);
 	g.launch();
@@ -34,7 +37,7 @@ export async function startCall(lure) {
 		),
 	};
 	const AWAY_S = 4 * INCIDENT_ATTACK_S;
-	const from = heard.gameTime + AWAY_S;
+	const from = pairedIncidentTime(heard.gameTime, AWAY_S);
 	let armed = null;
 	for (let n = 0; n < 400 && !armed; n++) {
 		const at = from + n * (INCIDENT_ATTACK_S / 4);

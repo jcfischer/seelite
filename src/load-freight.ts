@@ -246,10 +246,7 @@ function portsWithReservedDemand(
 	].map((i) => galaxy.systems[i]);
 	const ports: FreightSnapshot["ports"] = Object.assign(
 		{},
-		...records.map(
-			(record) =>
-				freightStockNow({ ...world, gameTime: v.departureAtS }, record).ports,
-		),
+		...records.map((record) => freightStockNow(world, record).ports),
 	);
 	world.galaxies[galaxy.index].freight?.loads.forEach((load) => {
 		if (load.loss || load.to !== v.to) return;

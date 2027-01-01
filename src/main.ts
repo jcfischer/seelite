@@ -8436,7 +8436,6 @@ class Game {
 			);
 			this.adoptWorld(batch.world);
 			if (!batch.ready) return false;
-			this.stationConsoleRevision++;
 			if (batch.arrived) this.arriveShipmentSystem();
 		}
 		this.traffic.advance();
