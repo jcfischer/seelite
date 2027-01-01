@@ -43,6 +43,15 @@ await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
 let context = null;
+let sectionName = "store and debounce";
+let sectionStarted = performance.now();
+const section = (name) => {
+	console.log(
+		`  section: ${sectionName}: ${((performance.now() - sectionStarted) / 1000).toFixed(3)} s`,
+	);
+	sectionName = name;
+	sectionStarted = performance.now();
+};
 /** The contexts §11.4's rows open, each with its own IndexedDB — closed in the
  *  `finally` whatever row they stopped on. */
 const extraContexts = [];
@@ -386,6 +395,7 @@ try {
 	);
 
 	// -----------------------------------------------------------------------
+	section("flight fault badge");
 	// §11.5: the save-fault badge, in flight
 	// -----------------------------------------------------------------------
 	// Forced through the page's own backend, so the store, the frame loop and
@@ -519,6 +529,7 @@ try {
 	);
 
 	// -----------------------------------------------------------------------
+	section("trade and docked restore");
 	// The wire is real: a price that changed survives a reload
 	// -----------------------------------------------------------------------
 	const tradeStationId = await page.evaluate(() => {
@@ -750,6 +761,7 @@ try {
 		);
 
 		// -------------------------------------------------------------------
+		section("docked fault badge");
 		// §11.5: the save-fault badge, while docked
 		// -------------------------------------------------------------------
 		// M10 hides the flight floor while docked, and the station console fills
@@ -899,6 +911,7 @@ try {
 			}),
 		);
 		// -------------------------------------------------------------------
+		section("in-flight restore");
 		// The in-flight restore arm, which nothing else reaches
 		// -------------------------------------------------------------------
 		// The reload above flushes while docked, so page two takes the docked
@@ -1113,6 +1126,7 @@ try {
 	}
 
 	// -----------------------------------------------------------------------
+	section("pointer upgrade");
 	// §11.4: the pointer store, against the real IndexedDB
 	// -----------------------------------------------------------------------
 	// The in-memory backend keeps the pointer in its own map, so it is disjoint
@@ -1256,6 +1270,7 @@ try {
 	);
 	await upgraded.close();
 
+	section("blocked upgrade");
 	// A tab still open on the version-1 build: the upgrade is blocked.
 	const blockedContext = await browser.newContext({
 		viewport: { width: 1280, height: 800 },
@@ -1308,6 +1323,7 @@ try {
 	await blocked.close();
 	await holder.close();
 
+	section("version change");
 	// This build's own connection meets a newer version and steps aside.
 	const newerContext = await browser.newContext({
 		viewport: { width: 1280, height: 800 },
@@ -1359,6 +1375,7 @@ try {
 	await newer.close();
 	await running.close();
 
+	section("pointer transactions");
 	// The IndexedDB `copySlot` and `takeMeta` that ship. Every headless row runs
 	// against the in-memory backend, so these two transactions are checked here
 	// or nowhere. Its own context: the row above upgraded that one's database
@@ -1411,6 +1428,7 @@ try {
 		metaOps.taken[0] === "probe-copy-b" && metaOps.taken[1] === null,
 		JSON.stringify(metaOps.taken),
 	);
+	section("shipment and witness reload");
 	const shipment = await metaPage.evaluate(async () => {
 		const g = window.__seelite;
 		const { generateGalaxy } = await import("/src/galaxy.ts");
@@ -1586,6 +1604,7 @@ try {
 				.count()) === 2,
 		JSON.stringify(visibleReports),
 	);
+	section("freight reload");
 	const freight = await metaPage.evaluate(async () => {
 		const g = window.__seelite;
 		const { commitFreight, freightStock, serializeWorld } = await import(
@@ -1727,9 +1746,11 @@ try {
 			freight.sizes[1] - freight.sizes[0] < 20,
 		JSON.stringify([freight.sizes, freight.settled]),
 	);
+	section("yard reload");
 	await yardSaveProbe(metaPage, ORIGIN, check);
 	await metaPage.close();
 } finally {
+	section("cleanup");
 	for (const extra of extraContexts) await extra.close().catch(() => {});
 	await context?.close();
 	await browser.close();
