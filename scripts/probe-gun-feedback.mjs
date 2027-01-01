@@ -122,27 +122,40 @@ check(
  */
 const sample = () =>
 	page.evaluate(
-		([w, h]) => {
+		async ([w, h]) => {
+			const { LASER_LOOK } = await import("/src/laser-look.ts");
 			const g = window.__seelite;
 			const { from: port, to: aim } = g.gunTracer.segments[0];
 			const x = Math.round(w * (port.x + (aim.x - port.x) * 0.75));
 			const y = Math.round(h * (port.y + (aim.y - port.y) * 0.75));
-			const data = window.__compositeFrame(w, h, {
-				x: x - 6,
-				y: y - 6,
-				width: 12,
-				height: 12,
-			}).data;
-			let cyan = 0;
-			for (let i = 0; i < data.length; i += 4)
-				if (
-					data[i + 1] > 200 &&
-					data[i + 2] > 215 &&
-					data[i] < data[i + 1] - 40
-				)
-					cyan++;
+			const start = g.world.gameTime;
+			const byFrame = [];
+			while (
+				byFrame.length < 600 &&
+				(byFrame.length < 8 ||
+					g.world.gameTime - start < 1 / LASER_LOOK.pulseHz)
+			) {
+				await new Promise(requestAnimationFrame);
+				const data = window.__compositeFrame(w, h, {
+					x: x - 6,
+					y: y - 6,
+					width: 12,
+					height: 12,
+				}).data;
+				let lit = 0;
+				for (let i = 0; i < data.length; i += 4)
+					if (
+						data[i + 1] > 200 &&
+						data[i + 2] > 215 &&
+						data[i] < data[i + 1] - 40
+					)
+						lit++;
+				byFrame.push(lit);
+			}
+			const cyan = Math.max(...byFrame);
 			return {
 				cyan,
+				byFrame,
 				tracerLeftS: g.gunFeedback.tracerLeftS,
 				heat: g.condition.heat,
 				shots: window.__shots,

@@ -109,6 +109,8 @@ try {
 			// this detector looks for, and a display term rather than geometry, so
 			// removing it removes noise and no signal.
 			g.outputPass.setDither(false);
+			// Bloom too, not geometry: https://github.com/jcfischer/seelite/pull/1677
+			g.bloomPass.enabled = false;
 
 			const canvas = g.renderer.domElement;
 			const W = canvas.width;
@@ -187,6 +189,7 @@ try {
 			}
 
 			g.outputPass.setDither(g.settings.value.dither === "on");
+			g.bloomPass.enabled = true;
 			return { rungs, apertureGroups };
 		},
 		[
