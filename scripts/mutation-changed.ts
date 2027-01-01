@@ -6,8 +6,9 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, join, posix, resolve } from "node:path";
-import { type SpawnSyncOptions, spawnSync } from "node:child_process";
+import { basename, join, posix, relative, resolve } from "node:path";
+import { type SpawnSyncOptions, spawn, spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import ts from "typescript";
 
 export interface LineRange {
@@ -37,6 +38,10 @@ const BROWSER =
 const MAX_TEST_FILES = 8;
 const QUICK_TEST_MS = 5_000;
 const UNIT_TIMINGS = "tests/timings.json";
+const OUT_DIR = "reports/mutation/changed";
+const MAX_JOBS = 4;
+const MIN_SPLIT_LINES = 20;
+const FILE_SETUP_LINES = 20;
 
 function onlyLostComment(removed: string, kept: string): boolean {
 	const code = kept.trimEnd();
@@ -368,23 +373,91 @@ export function mutationShard(
 	return { index, total };
 }
 
-/** The files a shard owns: heaviest first, each to the least-loaded shard (lowest index on a tie), returned in diff order, so every shard computes the same split and every file lands in exactly one. */
-export function shardFiles(
-	files: string[],
+const lineCount = (ranges: readonly LineRange[]) =>
+	ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
+
+/** The changed ranges a shard owns, so every range lands in exactly one shard. A file with more than its share of lines is cut between ranges, never inside one, because Stryker drops a mutant that does not fit inside a single range. */
+export function shardRanges(
+	files: ReadonlyMap<string, LineRange[]>,
 	shard: { index: number; total: number } | undefined,
-	weight: (file: string) => number,
-): string[] {
-	if (!shard) return files;
-	const loads = new Array<number>(shard.total).fill(0);
-	const owner = new Map<string, number>();
-	for (const file of [...files].sort(
-		(a, b) => weight(b) - weight(a) || a.localeCompare(b),
-	)) {
-		const lightest = loads.indexOf(Math.min(...loads));
-		loads[lightest] += weight(file);
-		owner.set(file, lightest);
+): Map<string, LineRange[]> {
+	if (!shard) return new Map(files);
+	const total = [...files.values()].reduce((n, r) => n + lineCount(r), 0);
+	const share = Math.max(Math.ceil(total / shard.total), MIN_SPLIT_LINES);
+	const pieces: { file: string; ranges: LineRange[] }[] = [];
+	for (const [file, ranges] of files) {
+		let piece: LineRange[] = [];
+		for (const range of ranges) {
+			if (piece.length && lineCount([...piece, range]) > share) {
+				pieces.push({ file, ranges: piece });
+				piece = [];
+			}
+			piece.push(range);
+		}
+		if (piece.length) pieces.push({ file, ranges: piece });
 	}
-	return files.filter((file) => owner.get(file) === shard.index - 1);
+	pieces.sort(
+		(a, b) =>
+			lineCount(b.ranges) - lineCount(a.ranges) ||
+			a.file.localeCompare(b.file) ||
+			a.ranges[0].start - b.ranges[0].start,
+	);
+	const loads = new Array<number>(shard.total).fill(0);
+	const dealt = loads.map(() => new Map<string, LineRange[]>());
+	for (const { file, ranges } of pieces) {
+		const costs = loads.map(
+			(load, i) => load + (dealt[i].has(file) ? 0 : FILE_SETUP_LINES),
+		);
+		const cheapest = costs.indexOf(Math.min(...costs));
+		loads[cheapest] = costs[cheapest] + lineCount(ranges);
+		dealt[cheapest].set(file, [
+			...(dealt[cheapest].get(file) ?? []),
+			...ranges,
+		]);
+	}
+	const owned = dealt[shard.index - 1];
+	return new Map(
+		[...files.keys()].flatMap((file) => {
+			const ranges = owned.get(file);
+			return ranges
+				? [[file, ranges.sort((a, b) => a.start - b.start)] as const]
+				: [];
+		}),
+	);
+}
+
+/** MUTATION_JOBS, the number of local shard processes; unset means as many as fit the cores at this concurrency. */
+export function mutationJobs(
+	value: string | undefined,
+	concurrency: number,
+	cores: number,
+): number {
+	if (value === undefined)
+		return Math.max(1, Math.min(MAX_JOBS, Math.floor(cores / concurrency)));
+	const jobs = Number(value);
+	if (!Number.isSafeInteger(jobs) || jobs < 1)
+		throw new Error("MUTATION_JOBS must be a positive safe integer");
+	return jobs;
+}
+
+interface ShardResult {
+	index: number;
+	status: number | null;
+	summary?: { checked: MutationRecord[]; failures: string[] };
+}
+
+/** The local shards as one run. A shard that ended without a summary, or red with no failure named, is a runner failure of its own. */
+export function mergeShards(results: readonly ShardResult[]) {
+	const checked = results.flatMap((r) => r.summary?.checked ?? []);
+	const failures = results.flatMap(({ index, status, summary }) => {
+		const named = summary?.failures ?? [];
+		return !summary || (status !== 0 && !named.length)
+			? [...named, `shard ${index}: runner failed (exit ${status})`]
+			: named;
+	});
+	let code = failures.length ? 1 : 0;
+	if (results.some((r) => r.status === 2)) code = 2;
+	return { checked, failures, code };
 }
 
 /** MUTATION_BUDGET_MINUTES in milliseconds; unset means the run has no budget of its own. */
@@ -570,7 +643,8 @@ export function strykerConfig(
 	{
 		concurrency = 1,
 		spikes = [],
-	}: { concurrency?: number; spikes?: string[] } = {},
+		tempDirName = ".stryker-tmp",
+	}: { concurrency?: number; spikes?: string[]; tempDirName?: string } = {},
 ) {
 	return {
 		testRunner: "command",
@@ -589,13 +663,14 @@ export function strykerConfig(
 		ignorePatterns: [
 			"reports",
 			".git",
+			".stryker-tmp",
 			".worktrees",
 			"public/music-samples",
 			"public/voice-model",
 			...spikeIgnorePatterns(spikes),
 			"dist",
 		],
-		tempDirName: ".stryker-tmp",
+		tempDirName,
 		cleanTempDir: "always",
 	};
 }
@@ -643,7 +718,9 @@ function mutateFile(
 		concurrency,
 		remainingMs,
 		changedTests,
+		tempDirName,
 	}: {
+		tempDirName: string;
 		outDir: string;
 		concurrency: number;
 		remainingMs: number;
@@ -659,6 +736,7 @@ function mutateFile(
 	const config = strykerConfig(file, ranges, tests, reportStem, {
 		concurrency,
 		spikes,
+		tempDirName,
 	});
 	const contention = measureContention(
 		config.commandRunner.command,
@@ -725,6 +803,72 @@ function mutateFile(
 	};
 }
 
+function writeReports(
+	outDir: string,
+	summary: {
+		checked: MutationRecord[];
+		failures: string[];
+		wallSeconds: number;
+		[key: string]: unknown;
+	},
+): void {
+	const { checked, failures, wallSeconds } = summary;
+	writeFileSync(join(outDir, "summary.json"), JSON.stringify(summary, null, 2));
+	writeFileSync(
+		join(outDir, "index.html"),
+		`<!doctype html><meta charset="utf-8"><title>Changed-line mutation reports</title><h1>Changed-line mutation reports</h1><p>${checked.length} file run(s) checked; ${failures.length} survivor/error outcome(s).</p><ul>${checked.map((r) => `<li><a href="${relative(outDir, r.html)}">${r.file}</a>: ${r.mutants} mutants, ${r.survivors.length} survivors</li>`).join("")}</ul><p>See summary.json for skipped files, revisions and timings.</p>`,
+	);
+	const timeouts = checked.reduce((n, r) => n + (r.statuses.Timeout ?? 0), 0);
+	console.log(
+		`mutation-changed: ${new Set(checked.map((r) => r.file)).size} file(s), ${checked.reduce((n, r) => n + r.mutants, 0)} mutants, ${checked.reduce((n, r) => n + r.survivors.length, 0)} survivors, ${timeouts} timeouts; ${wallSeconds.toFixed(2)} s. Reports: ${outDir}/index.html`,
+	);
+	if (failures.length)
+		console.error(
+			failures.join("\n") +
+				"\nAdd assertions, or annotate a verified equivalent with // Stryker disable next-line <Mutator>: <why>.",
+		);
+}
+
+function runShard(
+	index: number,
+	total: number,
+	env: Record<string, string>,
+): Promise<ShardResult> {
+	const outDir = join(OUT_DIR, `shard-${index}`);
+	const child = spawn(process.execPath, [import.meta.path], {
+		env: {
+			...process.env,
+			...env,
+			MUTATION_SHARD: `${index}/${total}`,
+			MUTATION_OUT_DIR: outDir,
+		},
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	const output: Buffer[] = [];
+	child.stdout.on("data", (chunk) => output.push(chunk));
+	child.stderr.on("data", (chunk) => output.push(chunk));
+	return new Promise((done) => {
+		const finish = (status: number | null) => {
+			process.stdout.write(
+				`\n--- shard ${index}/${total} (exit ${status}) ---\n${Buffer.concat(output)}`,
+			);
+			const path = join(outDir, "summary.json");
+			done({
+				index,
+				status,
+				summary: existsSync(path)
+					? JSON.parse(readFileSync(path, "utf8"))
+					: undefined,
+			});
+		};
+		child.on("error", (error) => {
+			output.push(Buffer.from(`${error.message}\n`));
+			finish(null);
+		});
+		child.on("close", finish);
+	});
+}
+
 async function main(): Promise<number> {
 	const started = performance.now();
 	const base = process.env.MUTATION_BASE_REF ?? "origin/main";
@@ -741,6 +885,11 @@ async function main(): Promise<number> {
 	const concurrency = mutationConcurrency(process.env.MUTATION_CONCURRENCY);
 	const budgetMs = mutationBudget(process.env.MUTATION_BUDGET_MINUTES);
 	const shard = mutationShard(process.env.MUTATION_SHARD);
+	const jobs = mutationJobs(
+		process.env.MUTATION_JOBS,
+		concurrency,
+		availableParallelism(),
+	);
 	if (
 		git(["rev-parse", "HEAD"]).trim() !== headSha ||
 		git(["status", "--porcelain", "--untracked-files=normal"]).trim()
@@ -777,7 +926,8 @@ async function main(): Promise<number> {
 			? JSON.parse(readFileSync(UNIT_TIMINGS, "utf8")).files
 			: {},
 	);
-	const outDir = "reports/mutation/changed";
+	const child = process.env.MUTATION_OUT_DIR;
+	const outDir = child ?? OUT_DIR;
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
 	const paths = git(["ls-files", "-z", "--", "src", "tests"])
@@ -786,9 +936,7 @@ async function main(): Promise<number> {
 	const index = moduleIndex(
 		new Map(paths.map((p) => [p, readFileSync(p, "utf8")])),
 	);
-	const checked: MutationRecord[] = [];
 	const skipped = [];
-	const failures: string[] = [];
 	const mutable = new Map<string, LineRange[]>();
 	for (const [file, ranges] of changedRanges(diff)) {
 		const reason = mutableReason(file, index);
@@ -797,53 +945,67 @@ async function main(): Promise<number> {
 			console.log(`Skip ${file}: ${reason}`);
 		} else mutable.set(file, ranges);
 	}
-	const owned = shardFiles([...mutable.keys()], shard, (file) =>
-		(mutable.get(file) ?? []).reduce((n, r) => n + r.end - r.start + 1, 0),
-	);
-	const elsewhere = [...mutable.keys()].filter((f) => !owned.includes(f));
+	const revisions = { base: baseSha, head: headSha, mergeBase };
+	const local = shard
+		? 0
+		: Array.from({ length: jobs }, (_, i) =>
+				shardRanges(mutable, { index: i + 1, total: jobs }),
+			).filter((owned) => owned.size).length;
+	if (local > 1) {
+		console.log(
+			`${local} local shards, ${concurrency} mutants at once in each; each shard's output prints when it ends`,
+		);
+		const { checked, failures, code } = mergeShards(
+			await Promise.all(
+				Array.from({ length: local }, (_, i) =>
+					runShard(i + 1, local, {
+						MUTATION_BASE_REF: baseSha,
+						MUTATION_HEAD_REF: headSha,
+					}),
+				),
+			),
+		);
+		writeReports(outDir, {
+			...revisions,
+			jobs: local,
+			checked,
+			skipped,
+			failures,
+			wallSeconds: (performance.now() - started) / 1000,
+		});
+		return code;
+	}
+	const owned = shardRanges(mutable, shard);
 	if (shard)
 		console.log(
-			`Shard ${shard.index}/${shard.total}: ${owned.length} of ${mutable.size} mutable file(s)${elsewhere.length ? `; other shards: ${elsewhere.join(", ")}` : ""}`,
+			`Shard ${shard.index}/${shard.total}: ${[...owned].map(([f, r]) => `${f} (${lineCount(r)} of ${lineCount(mutable.get(f) ?? [])} lines)`).join(", ") || "nothing to mutate"}`,
 		);
+	const checked: MutationRecord[] = [];
+	const failures: string[] = [];
 	for (const result of mutateWithin(
-		owned,
+		[...owned.keys()],
 		budgetMs,
 		() => performance.now(),
 		(file, remainingMs) =>
-			mutateFile(file, mutable.get(file) ?? [], index, {
+			mutateFile(file, owned.get(file) ?? [], index, {
 				outDir,
 				concurrency,
 				remainingMs,
 				changedTests,
+				tempDirName: child ? `.stryker-tmp/${basename(child)}` : ".stryker-tmp",
 			}),
 	)) {
 		failures.push(...result.failures);
 		if ("record" in result && result.record) checked.push(result.record);
 	}
-	const summary = {
-		base: baseSha,
-		head: headSha,
-		mergeBase,
+	writeReports(outDir, {
+		...revisions,
 		shard,
 		checked,
 		skipped,
-		otherShards: elsewhere,
 		failures,
 		wallSeconds: (performance.now() - started) / 1000,
-	};
-	writeFileSync(join(outDir, "summary.json"), JSON.stringify(summary, null, 2));
-	writeFileSync(
-		join(outDir, "index.html"),
-		`<!doctype html><meta charset="utf-8"><title>Changed-line mutation reports</title><h1>Changed-line mutation reports</h1><p>${checked.length} file(s) checked; ${failures.length} survivor/error outcome(s).</p><ul>${checked.map((r) => `<li><a href="${basename(r.html)}">${r.file}</a>: ${r.mutants} mutants, ${r.survivors.length} survivors</li>`).join("")}</ul><p>See summary.json for skipped files, revisions and timings.</p>`,
-	);
-	console.log(
-		`mutation-changed: ${checked.length} file(s), ${checked.reduce((n, r) => n + r.mutants, 0)} mutants, ${checked.reduce((n, r) => n + r.survivors.length, 0)} survivors; ${summary.wallSeconds.toFixed(2)} s. Reports: ${outDir}/index.html`,
-	);
-	if (failures.length)
-		console.error(
-			failures.join("\n") +
-				"\nAdd assertions, or annotate a verified equivalent with // Stryker disable next-line <Mutator>: <why>.",
-		);
+	});
 	return failures.length ? 1 : 0;
 }
 
