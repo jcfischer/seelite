@@ -1421,18 +1421,47 @@ try {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);
 		const ws = await import("/src/world-state.ts");
+		const { causeOf } = await import("/src/incident-cause.ts");
+		const { drawTrap } = await import("/src/false-beacon.ts");
+		const { INCIDENT_ATTACK_S } = await import("/src/incident-attack.ts");
 		const env = g.commerceWorld.galaxies[g.world.system.record.galaxy];
 		const row = env.missingShipments[0];
 		if (!row) throw new Error("no scheduled voyage for overdue arrival");
-		g.world.gameTime = ws.shortageDueAtS(row.binding) + 61;
-		const arriving = ws.advanceTo(
-			ws.newWorld(g.commerceWorld.seed),
-			g.world.gameTime,
-		);
-		arriving.galaxies[g.world.system.record.galaxy].shipmentCadence = {
-			heard: 1,
-			jumpsLeft: 0,
-		};
+		const from = ws.shortageDueAtS(row.binding) + 61;
+		const { record } = g.world.system;
+		let arriving = null;
+		for (let n = 0; n < 120 && !arriving; n++) {
+			const at = from + n * 60;
+			const departed = ws.recordShipmentDeparture(
+				ws.advanceTo(
+					ws.newWorld(g.commerceWorld.seed),
+					Math.max(0, at - 2 * INCIDENT_ATTACK_S),
+				),
+				record.galaxy,
+				record.index,
+			);
+			const candidate = ws.advanceTo(departed, at);
+			candidate.galaxies[record.galaxy].shipmentCadence = {
+				heard: 1,
+				jumpsLeft: 0,
+			};
+			const reserved = ws.reserveMissingShipment(
+				candidate,
+				record,
+				g.trafficActors,
+				g.industryPolicy,
+			);
+			const loss = reserved.galaxies[record.galaxy].missingShipments[0];
+			if (
+				loss?.phase === "lost" &&
+				causeOf(loss) !== "failure" &&
+				loss.binding.arrivalAtS < loss.boundAtS &&
+				!drawTrap(candidate.seed, loss.binding, candidate.gameTime)
+			)
+				arriving = candidate;
+		}
+		if (!arriving) throw new Error("no overdue wreck for the recovery fixture");
+		g.world.gameTime = arriving.gameTime;
 		g.adoptWorld(arriving);
 		g.arriveShipmentSystem();
 	});
@@ -1440,10 +1469,16 @@ try {
 	const binding = await lostPage.evaluate(async () => {
 		const g = window.__seelite;
 		const ws = await import("/src/world-state.ts");
+		const { causeOf } = await import("/src/incident-cause.ts");
 		const row =
 			g.commerceWorld.galaxies[g.world.system.record.galaxy]
 				.missingShipments[0];
-		if (!row || row.phase !== "lost" || row.binding.arrivalAtS >= row.boundAtS)
+		if (
+			!row ||
+			row.phase !== "lost" ||
+			row.binding.arrivalAtS >= row.boundAtS ||
+			causeOf(row) === "failure"
+		)
 			return null;
 		g.step(g.units.MAX_DT);
 		return {
@@ -1463,7 +1498,7 @@ try {
 	await dockAt(lostPage, binding.to);
 	await lostPage.evaluate(() => {
 		const g = window.__seelite;
-		delete g.updateTrafficAuthority;
+		delete g.traffic.advance;
 		delete g.updateTrafficPresentation;
 		g.trafficSystemIndex = undefined;
 		g.step(g.units.MAX_DT);
