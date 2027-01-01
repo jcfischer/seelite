@@ -272,7 +272,7 @@ try {
 		g.world.gameTime = world.gameTime;
 		g.adoptWorld(out.world);
 		let steps = 0;
-		while (!g.updateTrafficAuthority()) {
+		while (!g.updateTrafficAuthority() || g.freightPending()) {
 			if (++steps > 10000) throw Error("market stock did not settle");
 			await new Promise(requestAnimationFrame);
 		}
