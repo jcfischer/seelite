@@ -21,8 +21,10 @@ was not a game hang.
 ## Repair
 
 - `src/throat-ray.ts` hands three's raycaster only the triangles a ray's line
-  can cross. The dump of all throats on seed 42 was byte-identical before and
-  after, with the authored hulls installed.
+  can cross, and skips a mesh whose bounding sphere the ray misses. The dump of
+  all throats on seed 42 was byte-identical before and after the first of these,
+  with the authored hulls installed; the sphere rejection came later, from
+  review, and rests on the ray tests.
 - The warning rows screenshot the first notice's words and keep the amber
   floor, the repeat control and both negative controls.
 - The `probe-death.mjs` quarantine entry is removed. No boot, check or
@@ -46,7 +48,7 @@ lock.
 
 ## Test seam
 
-`tests/death-probe-recovery.test.ts`: 5 tests, 611 assertions. It holds the
+`tests/death-probe-recovery.test.ts`: 6 tests. It holds the
 prefiltered rays to the hits of a whole-mesh raycast, the reload wait to a
 failure when no reload comes, and the paint gate to a failure on a missing or
 red row. Failing control: with `reachableSurface` returning every mesh, the ray
@@ -61,6 +63,7 @@ test fails (2,077,200 triangles against a limit of 207,720).
 | isolation 1 | `3581f0b7` | 472.0 s | 8.8 | 96/96 |
 | isolation 2 | `3581f0b7` | 475.3 s | 11.1 | 96/96 |
 | smoke | `c2c0bdee` | 483.8 s | 10.8 | passed, gating |
+| review round 1 | `8dbe005e` | 484.9 s | 14.4 | 96/96 |
 
 The 95/96 was the clip taking in the notice row's orange border, so the red
 control counted as amber. `3581f0b7` clips to the words.
@@ -80,4 +83,4 @@ Logs, outside the repository: `before.log`, `iso1.log`, `iso2.log` and
 
 - `bootedGame` states a 20 s budget, and a measured boot of 31.6 s returned
   without throwing. The shared guard was not changed.
-- The run has about 125 s of margin under the 600 s limit.
+- The run has about 115 s of margin under the 600 s limit.
