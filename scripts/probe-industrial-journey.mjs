@@ -243,7 +243,7 @@ try {
 	const machinery = page.locator(
 		'[data-live-market-row="Machinery"] [data-live-shelf]',
 	);
-	const shelfBefore = Number(await machinery.innerText());
+	const shelfBefore = Number.parseInt(await machinery.innerText(), 10);
 	const debit = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { marketSeedCheckpoint } = await import(
@@ -274,7 +274,7 @@ try {
 		g.updateCockpit();
 		return { before, loaded, after: stock(out.world) };
 	});
-	const shelfAfter = Number(await machinery.innerText());
+	const shelfAfter = Number.parseInt(await machinery.innerText(), 10);
 	check(
 		"the visible Machinery shelf and freight ledger spend the same three tonnes",
 		shelfBefore === 3 &&
@@ -291,7 +291,7 @@ try {
 	await tab("Market");
 	check(
 		"the spent shelf remains empty after a real reload",
-		Number(await machinery.innerText()) === 0,
+		Number.parseInt(await machinery.innerText(), 10) === 0,
 		await machinery.innerText(),
 	);
 } finally {

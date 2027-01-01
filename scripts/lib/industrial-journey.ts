@@ -49,7 +49,7 @@ import { freightVoyage } from "../../tests/helpers/freight-voyage";
 export function marketSeedCheckpoint() {
 	const { before, voyage } = freightVoyage();
 	const world = structuredClone(before);
-	world.gameTime -= 0.01;
+	world.gameTime -= 120;
 	world.galaxies[0].deficits = {
 		[voyage.from]: { goods: { Machinery: 2 }, updatedAt: world.gameTime / 60 },
 		[voyage.to]: { goods: { Machinery: 10 }, updatedAt: world.gameTime / 60 },
