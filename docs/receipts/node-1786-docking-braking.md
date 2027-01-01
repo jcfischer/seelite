@@ -143,10 +143,18 @@ not nearer starts, arbitrary velocities, damaged vents, or every seeded plan.
   `typecheck-final.log`, `format.log`, `lint.log`, `lint-comments.log`).
   The final source passed build, formatting and lint again (`build-final.log`,
   `format-final.log`, `lint-comments-final.log`).
-- Two focused hardware browser probes passed: docking and docking traffic,
-  2/2 in 331 seconds (`probe-docking.log`, `probe-runner.log`). The diagnostic
-  selector reports shared runtime impact through Game. This manual filtered
-  run covers docking; it is not a full-suite or PR smoke-gate pass.
+- Final changed-line mutation gate passed: 67 mutants, zero survivors, two
+  detected by timeout (`mutation-final.log`, `mutation-summary-final.json`).
+  The harness skips Game for its existing browser-runtime rule; the separate
+  Game wiring test and hardware probes cover that integration. The harness
+  requires a clean committed HEAD, so mutation verification ran after the
+  implementation and coverage commits.
+- Two focused hardware browser probes passed again on implementation commit
+  `88382835`: docking 78/78 checks and docking traffic 4/4, 2/2 probes in
+  317 seconds (`probe-docking-final.log`, `probe-runner-final.log`). The
+  selector reports all 149 probes because Game method declarations changed
+  (`probe-selection-final.log`). This manual filtered run covers docking;
+  it is not a full-suite or PR smoke-gate pass.
 - The independent comment reviews accepted the removal of two stale blocks
   spanning eight lines, with no restorations or open findings. The comment
   suppression count falls from 3,674 to 3,671.
