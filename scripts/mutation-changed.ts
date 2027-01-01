@@ -440,6 +440,29 @@ export function mutationJobs(
 	return jobs;
 }
 
+/** Where a run writes its reports and sandboxes. Both are deleted first, so a local shard's are built from its validated index and never from a path in the environment. */
+export function runDirs(
+	localShard: boolean,
+	shard: { index: number } | undefined,
+): { outDir: string; tempDirName: string } {
+	const name = localShard && shard ? `shard-${shard.index}` : "";
+	return {
+		outDir: join(OUT_DIR, name),
+		tempDirName: join(".stryker-tmp", name),
+	};
+}
+
+/** A shard's summary, or undefined when it left none that parses, which mergeShards reports as a runner failure. */
+export function readShardSummary(path: string): ShardResult["summary"] {
+	if (!existsSync(path)) return undefined;
+	try {
+		return JSON.parse(readFileSync(path, "utf8"));
+	} catch (error) {
+		console.error(`${path}: ${(error as Error).message}`);
+		return undefined;
+	}
+}
+
 interface ShardResult {
 	index: number;
 	status: number | null;
@@ -834,13 +857,13 @@ function runShard(
 	total: number,
 	env: Record<string, string>,
 ): Promise<ShardResult> {
-	const outDir = join(OUT_DIR, `shard-${index}`);
+	const { outDir } = runDirs(true, { index });
 	const child = spawn(process.execPath, [import.meta.path], {
 		env: {
 			...process.env,
 			...env,
 			MUTATION_SHARD: `${index}/${total}`,
-			MUTATION_OUT_DIR: outDir,
+			MUTATION_LOCAL_SHARD: "1",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -852,13 +875,10 @@ function runShard(
 			process.stdout.write(
 				`\n--- shard ${index}/${total} (exit ${status}) ---\n${Buffer.concat(output)}`,
 			);
-			const path = join(outDir, "summary.json");
 			done({
 				index,
 				status,
-				summary: existsSync(path)
-					? JSON.parse(readFileSync(path, "utf8"))
-					: undefined,
+				summary: readShardSummary(join(outDir, "summary.json")),
 			});
 		};
 		child.on("error", (error) => {
@@ -926,8 +946,10 @@ async function main(): Promise<number> {
 			? JSON.parse(readFileSync(UNIT_TIMINGS, "utf8")).files
 			: {},
 	);
-	const child = process.env.MUTATION_OUT_DIR;
-	const outDir = child ?? OUT_DIR;
+	const { outDir, tempDirName } = runDirs(
+		process.env.MUTATION_LOCAL_SHARD === "1",
+		shard,
+	);
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
 	const paths = git(["ls-files", "-z", "--", "src", "tests"])
@@ -992,7 +1014,7 @@ async function main(): Promise<number> {
 				concurrency,
 				remainingMs,
 				changedTests,
-				tempDirName: child ? `.stryker-tmp/${basename(child)}` : ".stryker-tmp",
+				tempDirName,
 			}),
 	)) {
 		failures.push(...result.failures);

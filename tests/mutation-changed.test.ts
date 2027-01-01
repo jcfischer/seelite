@@ -17,6 +17,8 @@ import {
 	mutationJobs,
 	mutationShard,
 	quickTests,
+	readShardSummary,
+	runDirs,
 	runWithin,
 	shardRanges,
 	spikeIgnorePatterns,
@@ -561,6 +563,36 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		]);
 		expect(mergeShards([{ index: 1, status: 2 }]).code).toBe(2);
 		expect(mergeShards([{ index: 1, status: 0 }]).code).toBe(1);
+	});
+
+	test("a run's deleted directories come from the shard index, never from a path", () => {
+		const whole = {
+			outDir: "reports/mutation/changed",
+			tempDirName: ".stryker-tmp",
+		};
+		expect(runDirs(false, undefined)).toEqual(whole);
+		expect(runDirs(false, { index: 2 })).toEqual(whole);
+		expect(runDirs(true, undefined)).toEqual(whole);
+		expect(runDirs(true, { index: 2 })).toEqual({
+			outDir: "reports/mutation/changed/shard-2",
+			tempDirName: ".stryker-tmp/shard-2",
+		});
+	});
+
+	test("a half-written shard summary is a runner failure that keeps the other shards' results", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-summary-"));
+		const cut = join(dir, "cut.json");
+		writeFileSync(cut, '{"checked": [');
+		const survivor = "src/a.ts:1 BooleanLiteral";
+		const merged = mergeShards([
+			{ index: 1, status: 1, summary: { checked: [], failures: [survivor] } },
+			{ index: 2, status: null, summary: readShardSummary(cut) },
+		]);
+		expect(merged.failures).toEqual([
+			survivor,
+			"shard 2: runner failed (exit null)",
+		]);
+		expect(readShardSummary(join(dir, "missing.json"))).toBeUndefined();
 	});
 
 	test("CI shards the job so a large diff's ranges mutate on separate runners", () => {
