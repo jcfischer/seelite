@@ -23,8 +23,8 @@ import { MARKET_PERIOD_MIN } from "../src/market";
 const reload = (world: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
 
-test("the ordinary game debits a real load, recovers stock and runs a refinery without opening yard orders", () => {
-	const game = gameWith(["industryPolicy", "yardManufacture"], freight);
+test("the ordinary game debits a real load, recovers stock and runs a refinery", () => {
+	const game = gameWith(["industryPolicy"], freight);
 	const f = freightVoyage(1);
 	const dispatch = (world: WorldState) =>
 		freight.dispatchFreight(world, f.galaxy, game.industryPolicy, [f.voyage]);
@@ -34,7 +34,6 @@ test("the ordinary game debits a real load, recovers stock and runs a refinery w
 	expect(state.activatedAtS).toBe(f.before.gameTime);
 	expect(state.recovering).toBe(true);
 	expect(state.stations[f.voyage.from].goods.Machinery).toBeLessThan(0);
-	expect(game.yardManufacture).toBe(false);
 	const repeat = dispatch(reload(world));
 	expect(repeat.committed).toHaveLength(0);
 	expect(serializeWorld(repeat.world)).toEqual(serializeWorld(world));

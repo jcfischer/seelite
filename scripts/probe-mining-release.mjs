@@ -15,6 +15,7 @@
  * flag, the figures the page reads off the ratified table, and a save that
  * survives the reload in the middle of it.
  */
+import { clickYardOrder } from "./lib/await-yard.mjs";
 import { mkdir } from "node:fs/promises";
 import { gameUrl } from "./lib/game-url.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
@@ -201,7 +202,10 @@ try {
 		selected.actions.includes("buy-module"),
 		JSON.stringify(selected),
 	);
-	await page.locator('[data-live-station-action="buy-module"]').click();
+	await clickYardOrder(
+		page,
+		page.locator('[data-live-station-action="buy-module"]'),
+	);
 	const bought = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { moduleRow } = await import("/src/loadout.ts");
@@ -476,11 +480,12 @@ try {
 		yard.rows.some((row) => row.hull === "miner" && row.reason === ""),
 		JSON.stringify(yard),
 	);
-	await page
-		.locator(
-			'[data-live-station-action="buy-hull"][data-live-station-name="miner"]',
-		)
-		.click();
+	await clickYardOrder(
+		page,
+		page.locator(
+			'[data-live-hull-row="miner"] [data-live-station-action="buy-hull"]',
+		),
+	);
 	const flown = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { makeModule } = await import("/src/loadout.ts");

@@ -30,6 +30,10 @@ async function armCheckpoint({ browser, origin, watch, game }) {
 	watch(page);
 	try {
 		await bootGuidedNewGame(page, origin, { seed: SEED, name: COMMANDER });
+		await page.waitForFunction(
+			() =>
+				window.__seelite.commerceWorld.galaxies[0].missingShipments.length > 0,
+		);
 		await game.prepare(page);
 		const to = (await game.snapshot(page)).row.binding.to;
 		await game.dock(page, to);
@@ -55,6 +59,7 @@ async function armCheckpoint({ browser, origin, watch, game }) {
 				ws.recordShipmentDeparture(later, record.galaxy, record.index),
 				record,
 				g.trafficActors,
+				g.industryPolicy,
 			);
 			g.adoptWorld(next);
 			const row = next.galaxies[record.galaxy].missingShipments[0];
@@ -118,10 +123,16 @@ const waitDocked = (page, phase, limitS) =>
 			const g = window.__seelite;
 			const row = () => g.commerceWorld.galaxies[0].missingShipments[0];
 			const from = g.world.gameTime;
-			while (row().phase !== phase && g.world.gameTime - from < limitS)
+			const ready = () =>
+				row().phase === phase &&
+				(phase !== "lost" ||
+					row().observations.some((o) => o.channel === "report")) &&
+				!g.freightPending();
+			while (!ready() && g.world.gameTime - from < limitS)
 				g.step(g.units.MAX_DT);
 			g.updateCockpit();
 			return {
+				ready: ready(),
 				phase: row().phase,
 				dock: g.dockPhase,
 				waitedS: g.world.gameTime - from,
@@ -205,6 +216,9 @@ const outcome = (page) =>
 		g.render(g.units.MAX_DT);
 		const env = g.commerceWorld.galaxies[0];
 		const row = env.missingShipments[0];
+		const { findLoad } = await import("/src/freight-state.ts");
+		const load = findLoad(env.freight?.loads, row.binding);
+		const line = load?.lines.find((l) => l.good === row.binding.good);
 		const { readDeficit } = await import("/src/deficits.ts");
 		const station = g.world.system.contents.stations.find(
 			(s) => s.id === row.binding.to,
@@ -212,6 +226,7 @@ const outcome = (page) =>
 		return {
 			row: structuredClone(row),
 			credits: g.commander.credits,
+			lostTonnes: load?.loss && line ? line.units - line.recovered : 0,
 			shortTonnes:
 				station &&
 				readDeficit(
@@ -268,6 +283,7 @@ async function defence(tools, text) {
 			home.row.resolvedAtS !== undefined &&
 				home.row.loss === undefined &&
 				home.shortTonnes === 0 &&
+				home.lostTonnes === 0 &&
 				home.listed.length === 0 &&
 				Object.keys(home.arcs).length === 0 &&
 				past.includes("got away") &&
@@ -363,6 +379,11 @@ async function unanswered(tools, text) {
 	try {
 		const { binding } = (await outcome(page)).row;
 		const lost = await waitDocked(page, "lost", 900);
+		game.requireStep(
+			"the refinery hears the report while docked",
+			lost.ready && lost.dock === "docked",
+			JSON.stringify({ lost, row: (await outcome(page)).row }),
+		);
 		await openBoard(page);
 		const report = await page
 			.locator("[data-live-shipment-report]")
@@ -370,11 +391,20 @@ async function unanswered(tools, text) {
 		const short = await outcome(page);
 		await page.screenshot({ path: "/tmp/node-1464-shortage.png" });
 		game.requireStep(
-			"left alone, the refinery reports the loss and runs short",
+			"the refinery reports the lost load without a second market charge",
 			lost.phase === "lost" &&
-				short.shortTonnes > 0 &&
-				report.includes(`short of ${binding.good}`),
-			JSON.stringify({ lost, short: short.shortTonnes, report }),
+				short.lostTonnes === binding.tonnes &&
+				short.shortTonnes === 0 &&
+				report.includes(`${binding.tonnes} t of ${binding.good} from`) &&
+				report.includes("never arrived") &&
+				!report.includes("made up") &&
+				!report.includes("short of"),
+			JSON.stringify({
+				lost,
+				lostTonnes: short.lostTonnes,
+				short: short.shortTonnes,
+				report,
+			}),
 		);
 		const flown = await lateRecovery(tools, page, {
 			to: binding.to,

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { clickYardOrder } from "./lib/await-yard.mjs";
 import { installDestinationHooks } from "./lib/destination-hooks.mjs";
 import {
 	acceptFromBoard,
@@ -748,7 +749,7 @@ async function buyDrawn(slot, candidateId) {
 					)?.textContent ?? "no refusal sentence",
 			)}`,
 		};
-	await buy.first().click();
+	await clickYardOrder(page, buy.first());
 	await settle(page);
 	return page.evaluate((slot) => {
 		const g = window.__seelite;

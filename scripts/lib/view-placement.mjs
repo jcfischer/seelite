@@ -76,7 +76,7 @@ export async function installViewFraming(page) {
 			// left here keeps it unready, and the player's lane request waits forever.
 			g.trafficInbound = [];
 			g.trafficTick = Math.floor(g.world.gameTime * 10);
-			g.updateTrafficAuthority = () => {};
+			g.traffic.advance = () => {};
 			g.updateTrafficPresentation = () => {};
 			// **Leave any dock first, and this is not housekeeping.** A docked or
 			// traversing session *places* the ship every frame (§12.6's
