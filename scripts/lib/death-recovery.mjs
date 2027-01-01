@@ -24,10 +24,12 @@ export async function awaitReload(page, trigger, say = console.log) {
 	return (await reloaded) ? result : null;
 }
 
-/** Where the deck draws the first notice row, or null when it draws none. */
+/** The first notice's words, without the row's orange border; null if none. */
 export async function warningClip(page) {
-	const row = page.locator('#mfd-alerts > [data-source="notices"]').first();
-	return (await row.count()) ? row.boundingBox() : null;
+	const words = page
+		.locator('#mfd-alerts > [data-source="notices"] > span')
+		.first();
+	return (await words.count()) ? words.boundingBox() : null;
 }
 
 /** The painted pixels inside `clip`, or null without one. */

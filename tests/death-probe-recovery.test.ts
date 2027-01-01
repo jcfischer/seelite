@@ -110,10 +110,14 @@ describe("the probe's recovery wait", () => {
 	test("passes on the reload, having listened before the death", async () => {
 		const target = page(true);
 		let listening = 0;
-		const result = await awaitReload(target, async () => {
-			listening = target.asked.length;
-			return "Raider 01";
-		});
+		const result = await awaitReload(
+			target,
+			async () => {
+				listening = target.asked.length;
+				return "Raider 01";
+			},
+			() => {},
+		);
 		expect(listening).toBe(1);
 		expect(result).toBe("Raider 01");
 		expect(target.asked).toEqual([["load", { timeout: 20000 }]]);
