@@ -13,6 +13,7 @@ import {
 	type ComputerFlightInput,
 	DockingComputer,
 	flyComputer,
+	brakingDemand,
 } from "../src/docking-computer";
 import { flightPerformance } from "../src/sim";
 import type { StationProxy } from "../src/station-proxy";
@@ -153,6 +154,26 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 		expect(Math.hypot(pitch, yaw, roll)).toBe(0);
 	});
 
+	test("a braking leg holds the stick and uses direct translation with a reset follower", () => {
+		const { route, given } = input(ahead);
+		Object.defineProperty(route, "braking", { get: () => true });
+		given.pose.vRel = v3(-0.3, 0.2, 0.1);
+		let resets = 0;
+		given.follower.reset = () => {
+			resets++;
+		};
+		const flight = flyComputer(given);
+		expect(flight).toEqual({
+			engaged: true,
+			phase: "line-up",
+			stick: { pitch: 0, yaw: 0, roll: 0 },
+			throttle: 0,
+			demand: brakingDemand(given),
+			assist: false,
+		});
+		expect(resets).toBe(1);
+	});
+
 	test("at a pad the ship keeps its own way up", () => {
 		const { given } = input(ahead);
 		const pad = apertureFrame("refinery", v3(0, 0, 1), 0, v3(1, 0, 0));
@@ -183,6 +204,20 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 			engaged: true,
 			phase: "run-in",
 		});
+		expect(route.asks).toHaveLength(0);
+	});
+
+	test("a run-in does not inherit a previous line-up's braking flag", () => {
+		const { route, given } = input(ahead, GRANTED, scale(FRAME.axis, 2));
+		Object.defineProperty(route, "braking", { get: () => true });
+		const flight = flyComputer({
+			...given,
+			pose: { ...given.pose, nose: scale(FRAME.axis, -1) },
+		});
+		if (!flight.engaged) throw new Error("run-in refused");
+		expect(flight.phase).toBe("run-in");
+		expect(flight.throttle).toBeGreaterThan(0);
+		expect(flight.demand).toBeUndefined();
 		expect(route.asks).toHaveLength(0);
 	});
 

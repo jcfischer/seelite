@@ -13044,17 +13044,12 @@ class Game {
 		return bodyVelocity(this.world.system, id, this.world.gameTime);
 	}
 
-	/** What the player asks of the translation vents over the next `dt`
-	 *  (#5's model, in `sim.ts`). The assist is a toggle and its state is
-	 *  remembered through cruise, which does not honour it (#10 §1).
-	 *
-	 *  `demand` is the hands' (`pilotDemand`, #620) when the pilot flies, and
-	 *  the lever's alone when the docking computer does. */
 	private translation(
 		dt: number,
 		demand: LinearDemand,
+		assist = this.assist,
 	): NonNullable<HullControl["translation"]> {
-		return { demand, assist: this.assist, frame: this.assistFrameMotion(dt) };
+		return { demand, assist, frame: this.assistFrameMotion(dt) };
 	}
 
 	/**
@@ -14776,7 +14771,7 @@ class Game {
 	private stepDockingComputer(
 		dt: number,
 		approaches: Map<string, DockingApproach>,
-	): HullHands | null {
+	): (HullHands & { demand: LinearDemand; assist: boolean }) | null {
 		// Taken before anything can return. Every early exit leaves the corridor,
 		// so the stored phase is idle unless a step runs and records its own.
 		this.dockingComputer.beginStep();
@@ -14829,7 +14824,12 @@ class Game {
 			return null;
 		}
 		this.leg.throttle = flight.throttle;
-		return { stick: flight.stick, turnAssist: true };
+		return {
+			stick: flight.stick,
+			turnAssist: true,
+			demand: flight.demand ?? speedDemand(flight.throttle),
+			assist: flight.assist ?? true,
+		};
 	}
 
 	/**
@@ -17788,13 +17788,12 @@ class Game {
 			this.leg.faceTurnId = null;
 			this.dropPointer();
 			if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.leg.throttle);
-			// The computer flies the lever, as it did before the strafe keys:
-			// a key held while it flies has already cancelled it above.
 			this.advanceNormalFlight(
 				dt,
 				approaches,
 				computer,
-				speedDemand(this.leg.throttle),
+				computer.demand,
+				computer.assist,
 			);
 			return;
 		}
@@ -17990,6 +17989,7 @@ class Game {
 		before: Map<string, DockingApproach>,
 		hands: HullHands,
 		demand: LinearDemand,
+		assist = this.assist,
 	): HullStep {
 		const previous = {
 			shipPos: { ...this.world.ship.pos },
@@ -18010,7 +18010,7 @@ class Game {
 		const flown = stepWorld(
 			this.world,
 			{ nose: this.nose(), up: this.shipUp(), rates: this.leg.rates },
-			{ ...hands, translation: this.translation(dt, demand) },
+			{ ...hands, translation: this.translation(dt, demand, assist) },
 			dt,
 			this.flownPerformance,
 			// `collision.md` §5: solid exactly when the phase is not exempt.

@@ -753,8 +753,8 @@ often finds no way out and lets go, and in rare starts it still meets the hull:
   solids as they will stand. The first candidate is the curve the line-up flew
   before this node, so a start that docked then docks now. After it come straight
   lines, the shortest way first, and a line with room to spare is preferred to a
-  tight one. The ship holds where it is while the search runs over several
-  ticks. An exit with no room to spare is rehearsed again as it is flown, and
+  tight one. The ship brakes in its held attitude while the search runs over
+  several ticks. An exit with no room to spare is rehearsed again as it is flown, and
   given up for a new search when a change of frame rate would carry it into
   something. A rehearsal is over once the ship is out of the drum **as the
   drum stands at that moment of the flight**: the station swings on its orbit
@@ -771,9 +771,31 @@ often finds no way out and lets go, and in rare starts it still meets the hull:
   are in `docs/receipts/node-1765-search-frame-cost.md`.
 - **A ship engaged while it coasts towards the drum** tries that first curve at
   once, and flies it if it is clear until the entry is in clear view. Holding
-  thrust to turn first is what would carry it in among the parts.
-- **With no way out it lets go** with `"no-route"`, and the glass reads
-  "AUTOPILOT OFF · no clear way out · fly clear first".
+  thrust to turn first is what would carry it in among the parts. If the first
+  curve is unsafe, it brakes before searching again from rest (node #1786).
+- **Braking uses every translation axis at its available authority** (node
+  #1786). Zero throttle alone eases away lateral drift; the computer instead
+  holds the attitude, damps its turn and asks the translation vents directly
+  for the opposite of each component of station-relative velocity. The demand
+  stops each component in one step when a full burn would reverse it. This
+  uses the hull's existing vents, with translation assist off for that step;
+  the pilot's assist toggle is unchanged. The same demand reaches the game
+  and the headless flier.
+- **With no way out it keeps braking until stopped**, then lets go with
+  `"no-route"`. Stopped means at most `STOP_SPEED_KMS` in
+  `src/approach-route.ts` (1 mm/s). It does not hand back a moving ship merely
+  because the search ran out of candidates. If contact comes before it can
+  stop, it is still braking at contact. The glass keeps its existing refusal:
+  "AUTOPILOT OFF · no clear way out · fly clear first". Manual cancellation,
+  clearance, hostility and range refusals keep their existing rules.
+
+All eleven late refusals reported on node #1786 are avoidable: immediate
+braking in the held attitude leaves each Explorer stopped without contact,
+and the changed computer docks all eleven. The paired 12,960-run shipyard
+sweep preserves every earlier dock and adds no new hit. Eight earlier contact
+cases remain; their damage, including increases, is recorded in
+`docs/receipts/node-1786-docking-braking.md`. This is evidence for the sampled
+starts, not a proof that every possible fast approach is recoverable.
 
 The run-in, §3's tolerances, the lane queue and the held launch are as they
 were. The route does not avoid moving Traffic. A ship that waits where a

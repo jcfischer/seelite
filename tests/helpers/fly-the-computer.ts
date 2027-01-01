@@ -49,7 +49,11 @@ import {
 import { HULL_SPECS, type HullId } from "../../src/hull";
 import { ApproachRoute } from "../../src/approach-route";
 import { AttitudeFollower } from "../../src/attitude-hold";
-import { flyComputer } from "../../src/docking-computer";
+import {
+	type ComputerFlight,
+	type ComputerFlightInput,
+	flyComputer,
+} from "../../src/docking-computer";
 import {
 	type Angular,
 	flightPerformance,
@@ -151,6 +155,8 @@ export interface FlightRun {
 	/** Steps that began with the box overlapping the proxy (§4.3). A computer
 	 *  run is never placed, so zero is the claim here too. */
 	ghostSteps: number;
+	pose: EntryPose;
+	refusalPose: EntryPose | null;
 }
 
 export interface FlightOptions {
@@ -217,6 +223,8 @@ export interface FlightOptions {
 	proxy?: StationProxy;
 	staged?: readonly Primitive[];
 	route?: ApproachRoute;
+	computer?: typeof flyComputer;
+	coastAfterRefusal?: boolean;
 	vel?: Vec3;
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
@@ -327,6 +335,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	let crossingOutcome: FlightRun["crossing"] = null;
 	const impacts: Impact[] = [];
 	let ghostSteps = 0;
+	let refusalPose: EntryPose | null = null;
 	// The station stands at the origin of its own frame, which is the frame
 	// this harness flies in: a proxy at rest, turning with the slot. // glossary-ignore: slot
 	const box = hullSolid(opts.hull);
@@ -357,7 +366,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 		// The game's own computer step (#648): the controller, the follower and
 		// the throttle, the queued-clearance rule among them. `holdRunIn` stands
 		// in for the lane, which is `Game`'s and Traffic's.
-		const flight = flyComputer({
+		const input: ComputerFlightInput = {
 			frame,
 			pose,
 			state,
@@ -371,11 +380,16 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			obstacles,
 			hull: box,
 			rates,
-		});
+		};
+		let flight: ComputerFlight = refused
+			? { engaged: false as const, refused: null, phase: "idle" as const }
+			: (opts.computer ?? flyComputer)(input);
 		previousPhase = flight.phase;
 		if (!flight.engaged) {
-			refused = flight.refused;
-			break;
+			refused ??= flight.refused;
+			refusalPose ??= pose;
+			if (!opts.coastAfterRefusal) break;
+			flight = { engaged: true, phase: "idle", stick: NO_TURN, throttle: 0 };
 		}
 		const { throttle } = flight;
 
@@ -393,7 +407,10 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			{
 				stick: flight.stick,
 				turnAssist: true,
-				translation: { demand: speedDemand(throttle), assist: true },
+				translation: {
+					demand: flight.demand ?? speedDemand(throttle),
+					assist: flight.assist ?? true,
+				},
 			},
 			dt,
 			perf,
@@ -483,5 +500,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 		crossing: crossingOutcome,
 		impacts,
 		ghostSteps,
+		pose: { rel: ship.pos, vRel: ship.vel, nose, up },
+		refusalPose,
 	};
 }

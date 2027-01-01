@@ -357,6 +357,23 @@ describe("inside the drum", () => {
 		expect(log).toHaveLength(3);
 	});
 
+	test("an exhausted search keeps braking a ship that is still moving", () => {
+		const { log, rehearse } = rehearsals(() => lost);
+		const route = new ApproachRoute();
+		route.leg(inHere({ rehearse }));
+		while (log.length < 50)
+			route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
+		expect(route.braking).toBe(true);
+		const tried = log.length;
+		route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
+		expect(log).toHaveLength(tried);
+		expect(route.braking).toBe(true);
+		route.reset();
+		expect(route.braking).toBe(false);
+		route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
+		expect(log).toHaveLength(tried + 1);
+	});
+
 	test("after the curve come the line to the entry and every way round, the shortest first, and then it gives up", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
@@ -589,11 +606,14 @@ describe("engaged at speed", () => {
 		near(route.leg(askAt(OUT))?.aim, RIM);
 	});
 
-	test("a curve that is not clear is left for the way round, and not tried again", () => {
+	test("an unsafe first curve brakes before the way round is searched", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
-		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
-		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
+		expect(route.leg(inward(1, { rehearse }))?.pathKm).toBe(0);
+		expect(route.braking).toBe(true);
+		expect(route.leg(inward(1, { rehearse }))?.pathKm).toBe(0);
+		near(route.leg(inward(0, { rehearse }))?.aim, RIM);
+		expect(route.braking).toBe(false);
 		expect(log).toHaveLength(1);
 		route.reset();
 		route.leg(inward(1, { rehearse }));
