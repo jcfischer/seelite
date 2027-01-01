@@ -8,6 +8,7 @@ export interface CompilingRenderer {
 		scene?: THREE.Object3D | null,
 	): Set<THREE.Material>;
 	properties: { get(material: THREE.Material): unknown };
+	getContext(): { isContextLost(): boolean };
 }
 
 const POLL_MS = 10;
@@ -49,6 +50,11 @@ function firstUseWindow(now: number): number {
  * resolves, as the traffic warm-up, the held arrival layers and the nebula
  * swap do.
  *
+ * A lost context ends the wait. Its programs report ready but answer the check
+ * with `null`, which threw out of the timer, and a restored context, for which
+ * Three makes a new `properties`, never reports them ready at all. Either way
+ * the wait never ended, and whatever was held on it was never drawn.
+ *
  * A program whose first use has run here is not waited on again: a kit warmed
  * mesh by mesh shares a handful of programs among all its meshes, and a tick
  * for each mesh held a station's interior back for seconds.
@@ -68,6 +74,9 @@ export function compileWhenReady(
 		currentProgram?: Program;
 		programs?: Map<string, Program>;
 	}
+	const { properties } = renderer;
+	const contextGone = () =>
+		renderer.properties !== properties || renderer.getContext().isContextLost();
 	const compiledOf = (material: THREE.Material) =>
 		renderer.properties.get(material) as Compiled;
 	const pending = new Map<Program, Set<THREE.Material>>();
@@ -87,6 +96,7 @@ export function compileWhenReady(
 		[...materials].every((m) => compiledOf(m).currentProgram === undefined);
 	return new Promise((resolve) => {
 		const poll = (inCaller: boolean) => {
+			if (contextGone()) return resolve();
 			const started = inCaller
 				? performance.now()
 				: firstUseWindow(performance.now());

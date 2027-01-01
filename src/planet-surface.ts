@@ -49,6 +49,7 @@ import {
 } from "./planet-bake";
 import { surfacePathWithClassPolicy, type SurfacePath } from "./relief-bands";
 import { photosphereTintLinear } from "./star-colour";
+import { canvasTexture } from "./gpu-sources";
 import { disposeSubtree, shared } from "./gpu-teardown";
 
 /**
@@ -317,6 +318,7 @@ export interface BodyVisual {
 	/** The face size of the cube this body can be drawn from, or 0 while there
 	 *  is none — which is what the band reads to know it may not offer one. */
 	bakedFacePx(): number;
+	dropBake(): void;
 	/**
 	 * The frame loop's door for #208's band, over #207's.
 	 *
@@ -409,9 +411,13 @@ function coronaTexture(): THREE.Texture {
 	gradient.addColorStop(0.25, "rgba(255,190,120,0.30)");
 	gradient.addColorStop(0.6, "rgba(255,150,80,0.06)");
 	gradient.addColorStop(1, "rgba(255,140,70,0)");
-	ctx.fillStyle = gradient;
-	ctx.fillRect(0, 0, size, size);
-	const texture = new THREE.CanvasTexture(canvas);
+	const paint = () => {
+		ctx.clearRect(0, 0, size, size);
+		ctx.fillStyle = gradient;
+		ctx.fillRect(0, 0, size, size);
+	};
+	paint();
+	const texture = canvasTexture(canvas, paint);
 	texture.colorSpace = THREE.SRGBColorSpace;
 	return texture;
 }
@@ -1139,6 +1145,15 @@ export function buildBodyVisual(
 			if (!filling) return false;
 			filling.prewarm(renderer);
 			return true;
+		},
+		dropBake() {
+			filling?.dispose();
+			filling = undefined;
+			if (planet.userData.baked)
+				swapSurfaceProgram(planet.userData.reliefPath as ReliefPath);
+			ready?.dispose();
+			ready = undefined;
+			updateCloudCoverage();
 		},
 		bakedFacePx() {
 			/**

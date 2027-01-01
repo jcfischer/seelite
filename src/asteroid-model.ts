@@ -16,7 +16,7 @@
  * CPU and runs in slices the caller yields between.
  */
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ROCK_ARCHETYPES } from "./field-lod";
 import { fieldRockMaterial } from "./field-rock-material";
@@ -74,7 +74,7 @@ export function prepareAsteroidModel(
 					),
 				),
 			);
-		const gltf = await new GLTFLoader().parseAsync(bytes as ArrayBuffer, "");
+		const gltf = await gltfLoader().parseAsync(bytes as ArrayBuffer, "");
 		authored = flattenAuthoredRocks(gltf.scene);
 	})().catch((error) => {
 		loading = undefined;

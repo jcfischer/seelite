@@ -21,6 +21,7 @@ import type {
 	GLTFLoaderPlugin,
 	GLTFParser,
 } from "three/addons/loaders/GLTFLoader.js";
+import { decodeBitmap, gpuSources } from "./gpu-sources";
 import { shared } from "./gpu-teardown";
 import {
 	INDUSTRIAL_SURFACE_ID,
@@ -80,6 +81,7 @@ export function createSharedImages(
 			texture.wrapT = THREE.RepeatWrapping;
 			if (image.anisotropy !== undefined) texture.anisotropy = image.anisotropy;
 			registrySources.add(texture.source);
+			gpuSources.keepImage(texture.source, () => decodeBitmap(image.url));
 			return shared(texture);
 		});
 		bases.set(sha256, loading);

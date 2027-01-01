@@ -11,11 +11,14 @@ const material = (name: string) => ({ name }) as unknown as THREE.Material;
 const nothing = {} as THREE.Object3D;
 const camera = {} as THREE.Camera;
 
+const live = () => ({ isContextLost: () => false });
+
 function fakeRenderer(materials: THREE.Material[]) {
 	const programs = new Map<THREE.Material, { ready: boolean }>();
 	for (const m of materials) programs.set(m, { ready: false });
 	const renderer: CompilingRenderer = {
 		compile: () => new Set(materials),
+		getContext: live,
 		properties: {
 			get: (m) => {
 				const p = programs.get(m);
@@ -69,6 +72,7 @@ describe("compileWhenReady against a frame drawn during the wait", () => {
 		const state = { currentProgram: compiling as object };
 		const renderer: CompilingRenderer = {
 			compile: () => new Set([a]),
+			getContext: live,
 			properties: { get: () => state },
 		};
 		let done = false;
@@ -89,6 +93,7 @@ describe("compileWhenReady against a frame drawn during the wait", () => {
 		const state = { currentProgram: compiling as object };
 		const renderer: CompilingRenderer = {
 			compile: () => new Set([a]),
+			getContext: live,
 			properties: { get: () => state },
 		};
 		const compiled = compileWhenReady(renderer, nothing, camera);
@@ -111,6 +116,7 @@ describe("compileWhenReady's first use", () => {
 		]);
 		const renderer: CompilingRenderer = {
 			compile: () => new Set(programs.keys()),
+			getContext: live,
 			properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
 		};
 		await compileWhenReady(renderer, nothing, camera);
@@ -131,6 +137,7 @@ describe("compileWhenReady and a material with two programs", () => {
 		const glass = material("glass");
 		const renderer: CompilingRenderer = {
 			compile: () => new Set([glass]),
+			getContext: live,
 			properties: {
 				get: () => ({
 					currentProgram: front,
@@ -190,6 +197,7 @@ function oneMaterialPerProgram(programs: FakeProgram[]) {
 	);
 	const renderer: CompilingRenderer = {
 		compile: () => new Set(byMaterial.keys()),
+		getContext: live,
 		properties: { get: (m) => byMaterial.get(m) ?? {} },
 	};
 	return { renderer, byMaterial };
@@ -201,6 +209,7 @@ describe("compileWhenReady's ticks", () => {
 		const state: { currentProgram?: object } = {};
 		const renderer: CompilingRenderer = {
 			compile: () => new Set([a]),
+			getContext: live,
 			properties: { get: () => state },
 		};
 		const compiled = compileWhenReady(renderer, nothing, camera);
@@ -301,6 +310,7 @@ describe("compileWhenReady with shared programs and concurrent waits", () => {
 			const [ma, mb] = [material("a"), material("b")];
 			const renderer: CompilingRenderer = {
 				compile: () => new Set([ma, mb]),
+				getContext: live,
 				properties: { get: (m) => (m === ma ? a : b) },
 			};
 			let done = false;
@@ -421,5 +431,42 @@ describe("lightFreeRoots", () => {
 
 	test("a light alone yields nothing", () => {
 		expect(lightFreeRoots(new PointLight())).toEqual([]);
+	});
+});
+
+describe("a context lost while the wait polls", () => {
+	const waiting = (lost: () => boolean) => {
+		let firstUses = 0;
+		const program = {
+			ready: false,
+			isReady: () => program.ready,
+			getUniforms: () => {
+				firstUses++;
+			},
+		};
+		const renderer = {
+			compile: () => new Set([material("a")]),
+			getContext: () => ({ isContextLost: lost }),
+			properties: { get: () => ({ currentProgram: program }) },
+		};
+		return { program, renderer, firstUses: () => firstUses };
+	};
+
+	test("ends it, without asking the dead program for its log", async () => {
+		let lost = false;
+		const w = waiting(() => lost);
+		const compiled = compileWhenReady(w.renderer, nothing, camera);
+		lost = true;
+		w.program.ready = true;
+		await compiled;
+		expect(w.firstUses()).toBe(0);
+	});
+
+	test("ends it when the context is already a new one", async () => {
+		const w = waiting(() => false);
+		const compiled = compileWhenReady(w.renderer, nothing, camera);
+		w.renderer.properties = { get: () => ({ currentProgram: w.program }) };
+		await compiled;
+		expect(w.firstUses()).toBe(0);
 	});
 });

@@ -84,6 +84,7 @@ function withCanvasStub<T>(body: () => T): T {
 	const ctx = {
 		createRadialGradient: () => ({ addColorStop: () => {} }),
 		fillRect: () => {},
+		clearRect: () => {},
 		set fillStyle(_v: unknown) {},
 	};
 	const previous = (globalThis as { document?: unknown }).document;

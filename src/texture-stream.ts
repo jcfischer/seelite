@@ -1,21 +1,8 @@
 import * as THREE from "three";
+import { type GpuSources, gpuSources } from "./gpu-sources";
 
 /** 32 rows of a 4096-wide RGBA image: 512 KB per upload call. */
 export const STREAM_ROWS = 32;
-
-/** Decode off the main thread, and leave the pixels exactly as stored. */
-export const RAW_BITMAP: ImageBitmapOptions = {
-	imageOrientation: "none",
-	premultiplyAlpha: "none",
-	colorSpaceConversion: "none",
-};
-
-/** Fetch and decode an image of the bundle into an `ImageBitmap`. */
-export function decodeBitmap(url: string): Promise<ImageBitmap> {
-	return new THREE.ImageBitmapLoader()
-		.setOptions(RAW_BITMAP)
-		.loadAsync(url) as Promise<ImageBitmap>;
-}
 
 /** The row bands a bitmap of `height` rows is streamed in, top to bottom. */
 export function stripBands(
@@ -35,16 +22,21 @@ export function isStreamedTexture(texture: THREE.Texture): boolean {
 }
 
 interface Job {
-	bitmap: ImageBitmap;
+	bitmap: ImageBitmap | null;
 	close: boolean;
 	texture: THREE.DataTexture;
 	bands: { y: number; rows: number }[];
 	next: number;
+	turn: number;
+	done: Promise<THREE.Texture>;
 	resolve: (texture: THREE.Texture) => void;
 	reject: (error: unknown) => void;
 }
 
-function streamTarget(bitmap: ImageBitmap): THREE.DataTexture {
+function streamTarget(bitmap: {
+	width: number;
+	height: number;
+}): THREE.DataTexture {
 	const texture = new THREE.DataTexture(
 		null,
 		bitmap.width,
@@ -96,43 +88,114 @@ export class TextureStreamer {
 		return this.jobs.reduce((n, job) => n + job.bands.length - job.next, 0);
 	}
 
-	stream(bitmap: ImageBitmap, close = true): Promise<THREE.Texture> {
-		return new Promise((resolve, reject) => {
-			this.jobs.push({
-				bitmap,
-				close,
-				texture: streamTarget(bitmap),
-				bands: stripBands(bitmap.height),
-				next: 0,
-				resolve,
-				reject,
-			});
-			this.schedule();
+	allocate(bitmap: ImageBitmap): THREE.DataTexture {
+		return streamTarget(bitmap);
+	}
+
+	stream(
+		bitmap: ImageBitmap,
+		close = true,
+		texture = this.allocate(bitmap),
+	): Promise<THREE.Texture> {
+		return this.queue(texture, bitmap, close).done;
+	}
+
+	interrupt(): void {
+		for (const job of this.jobs) {
+			if (job.close) job.bitmap?.close();
+			job.bitmap = null;
+			job.next = 0;
+		}
+	}
+
+	async refill(
+		texture: THREE.DataTexture,
+		decode: () => Promise<ImageBitmap>,
+	): Promise<THREE.Texture> {
+		const job =
+			this.jobs.find((j) => j.texture === texture) ??
+			this.queue(texture, null, true);
+		const turn = ++job.turn;
+		const current = () => turn === job.turn && this.jobs.includes(job);
+		try {
+			const bitmap = await decode();
+			if (!current()) {
+				bitmap.close();
+				return job.done;
+			}
+			if (job.close) job.bitmap?.close();
+			job.bitmap = bitmap;
+			job.close = true;
+			job.next = 0;
+		} catch (error) {
+			if (current()) {
+				this.remove(job);
+				job.reject(error);
+			}
+		}
+		return job.done;
+	}
+
+	private remove(job: Job): void {
+		this.jobs.splice(this.jobs.indexOf(job), 1);
+	}
+
+	private queue(
+		texture: THREE.DataTexture,
+		bitmap: ImageBitmap | null,
+		close: boolean,
+	): Job {
+		let resolve!: Job["resolve"];
+		let reject!: Job["reject"];
+		const done = new Promise<THREE.Texture>((yes, no) => {
+			resolve = yes;
+			reject = no;
 		});
+		const { height } = texture.image;
+		const job: Job = {
+			bitmap,
+			close,
+			texture,
+			bands: stripBands(height),
+			next: 0,
+			turn: 0,
+			done,
+			resolve,
+			reject,
+		};
+		this.jobs.push(job);
+		this.schedule();
+		return job;
 	}
 
 	step(): boolean {
 		const renderer = this.renderer;
-		const job = this.jobs[0];
-		if (!renderer || !job) return this.jobs.length > 0;
+		const job = this.jobs.find((j) => j.bitmap);
+		if (!renderer || !job?.bitmap || renderer.getContext().isContextLost())
+			return this.jobs.length > 0;
+		const { bitmap } = job;
 		try {
-			this.upload(renderer, job);
+			this.upload(renderer, job, bitmap);
 		} catch (error) {
-			this.jobs.shift();
-			if (job.close) job.bitmap.close();
+			this.remove(job);
+			if (job.close) bitmap.close();
 			job.texture.dispose();
 			job.reject(error);
 			return this.jobs.length > 0;
 		}
 		if (job.next === job.bands.length) {
-			this.jobs.shift();
-			if (job.close) job.bitmap.close();
+			this.remove(job);
+			if (job.close) bitmap.close();
 			job.resolve(job.texture);
 		}
 		return this.jobs.length > 0;
 	}
 
-	private upload(renderer: THREE.WebGLRenderer, job: Job): void {
+	private upload(
+		renderer: THREE.WebGLRenderer,
+		job: Job,
+		bitmap: ImageBitmap,
+	): void {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
 		if (job.next === 0) renderer.initTexture(job.texture);
 		const handle = (
@@ -147,7 +210,7 @@ export class TextureStreamer {
 		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-		gl.pixelStorei(gl.UNPACK_ROW_LENGTH, job.bitmap.width);
+		gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bitmap.width);
 		gl.pixelStorei(gl.UNPACK_SKIP_ROWS, band.y);
 		try {
 			gl.texSubImage2D(
@@ -155,11 +218,11 @@ export class TextureStreamer {
 				0,
 				0,
 				band.y,
-				job.bitmap.width,
+				bitmap.width,
 				band.rows,
 				gl.RGBA,
 				gl.UNSIGNED_BYTE,
-				job.bitmap,
+				bitmap,
 			);
 		} finally {
 			gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
@@ -181,6 +244,7 @@ export class TextureStreamer {
 
 /** The game's streamer: the Game attaches its renderer at construction. */
 export const textureStreamer = new TextureStreamer();
+gpuSources.keepDrawn(textureStreamer, () => textureStreamer.interrupt());
 
 /**
  * `bitmap` as a texture the GPU already holds when the promise resolves.
@@ -189,24 +253,38 @@ export const textureStreamer = new TextureStreamer();
  * the bitmap is handed over whole, and `replace` is called with a streamed
  * copy once one exists, if nothing has drawn the whole one by then. A whole
  * texture that was drawn first has paid its upload; the copy is dropped.
+ *
+ * `decode` reads the same image again after a lost context, for either form.
  */
 export function gpuTexture(
 	bitmap: ImageBitmap,
 	replace: (from: THREE.Texture, to: THREE.Texture) => void,
+	decode: () => Promise<ImageBitmap>,
 	streamer: TextureStreamer = textureStreamer,
+	sources: GpuSources = gpuSources,
 ): Promise<THREE.Texture> {
-	if (streamer.attached) return streamer.stream(bitmap);
+	const stream = (from: ImageBitmap, close: boolean) => {
+		const texture = streamer.allocate(from);
+		const held = new WeakRef(texture);
+		sources.keepStream(texture, async () => {
+			const kept = held.deref();
+			if (kept) await streamer.refill(kept, decode);
+		});
+		return streamer.stream(from, close, texture);
+	};
+	if (streamer.attached) return stream(bitmap, true);
 	const whole = new THREE.Texture(bitmap);
 	whole.flipY = false;
 	whole.colorSpace = THREE.SRGBColorSpace;
 	whole.needsUpdate = true;
+	sources.keepImage(whole.source, decode);
 	let uploaded = false;
 	whole.onUpdate = () => {
 		uploaded = true;
 	};
 	void streamer
 		.whenAttached()
-		.then(() => (uploaded ? null : streamer.stream(bitmap, false)))
+		.then(() => (uploaded ? null : stream(bitmap, false)))
 		.then((copy) => {
 			if (!copy) return;
 			if (uploaded) {

@@ -20,6 +20,8 @@ import {
 	paceAttack,
 } from "./attack-site";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
+import { canvasTexture, gpuSources } from "./gpu-sources";
+import { mountPictureLine, PictureRestore } from "./picture-restore";
 import { textureStreamer } from "./texture-stream";
 import {
 	type BridgeSeat,
@@ -3000,7 +3002,20 @@ class Game {
 	private photoPreviousView: "cockpit" | "chase" = "cockpit";
 	private photoNotice: HTMLDivElement | null = null;
 	get simulationHeld() {
-		return this.clockHeld || this.photoMode;
+		return this.clockHeld || this.photoMode || this.picture.held;
+	}
+	readonly picture = new PictureRestore(gpuSources, mountPictureLine(), () => {
+		this.lastFrameRendered = true;
+		this.primeAdaptive("context restored");
+	});
+
+	private redrawBakes() {
+		if (this.skyBake) this.bakeSky(this.skyBake);
+		for (const [id, visual] of this.bodyVisuals) {
+			visual.dropBake();
+			const facePx = this.bakeFacePx.get(id);
+			if (facePx !== undefined) this.rebake(id, facePx);
+		}
 	}
 	/**
 	 * A page opened on a postcard recipe (#406): a read-only viewer. It builds
@@ -5462,8 +5477,11 @@ class Game {
 			if (document.visibilityState === "visible")
 				this.primeAdaptive("tab restored");
 		});
-		this.renderer.domElement.addEventListener("webglcontextrestored", () =>
-			this.primeAdaptive("context restored"),
+		gpuSources.keepDrawn(this, () => this.redrawBakes());
+		const canvas = this.renderer.domElement;
+		canvas.addEventListener("webglcontextlost", () => this.picture.lost());
+		canvas.addEventListener("webglcontextrestored", () =>
+			this.picture.restored(),
 		);
 		// The saved row may already say `"auto"`, and nothing else starts it:
 		// the subscription above only fires on a change.
@@ -10765,6 +10783,7 @@ class Game {
 				1,
 				Math.round((800 * frames.radar.heightKm) / frames.radar.widthKm),
 			),
+			redraw: () => this.paintScannerBackground(),
 		});
 		this.cockpit.scannerCtx = scannerFace.ctx;
 		this.cockpit.scannerTexture = scannerFace.texture;
@@ -10780,6 +10799,9 @@ class Game {
 				name,
 				width: 512,
 				height: Math.max(1, Math.round((512 * frame.heightKm) / frame.widthKm)),
+				redraw: () => {
+					this.cockpit.instrumentKey = "";
+				},
 			});
 			mount.name = mountName;
 			this.cockpit.text.root.add(mount);
@@ -10953,7 +10975,9 @@ class Game {
 			canvas.height = name === "stance" ? 540 : 320;
 			canvas.width = Math.round(canvas.height * aspect);
 			const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-			const texture = new THREE.CanvasTexture(canvas);
+			const texture = canvasTexture(canvas, () => {
+				made.key = "";
+			});
 			texture.colorSpace = THREE.SRGBColorSpace;
 			const face = new THREE.Mesh(
 				new THREE.PlaneGeometry(fit.widthKm, fit.heightKm),
@@ -10971,7 +10995,8 @@ class Game {
 			mount.name = `miner-${name}-mount`;
 			mount.add(face);
 			seat.add(mount);
-			this.minerFaces.push({ name, ctx, texture, key: "" });
+			const made = { name, ctx, texture, key: "" };
+			this.minerFaces.push(made);
 		}
 	}
 
@@ -19692,14 +19717,16 @@ class Game {
 				performance.now() - updateStartedAt,
 			);
 		this.stepAdaptiveResolution();
-		const renderEligible = this.sceneRenderEligible();
-		if (renderEligible) this.render(dt);
-		else if (
-			this.lastFrameRendered ||
-			(this.courierDeckActive && this.mfd!.motion.needsProjection)
-		)
-			this.renderLastDockedFrame(dt);
-		this.lastFrameRendered = renderEligible;
+		if (!this.picture.held) {
+			const renderEligible = this.sceneRenderEligible();
+			if (renderEligible) this.render(dt);
+			else if (
+				this.lastFrameRendered ||
+				(this.courierDeckActive && this.mfd!.motion.needsProjection)
+			)
+				this.renderLastDockedFrame(dt);
+			this.lastFrameRendered = renderEligible;
+		}
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();
 		deathFrameView.afterDockDraw(this.commanderOverlay?.isOpen() ?? false);
@@ -23926,30 +23953,33 @@ function paintNameplates(mesh: StationMesh, name: string) {
 	canvas.width = 1024;
 	canvas.height = 256;
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	ctx.fillStyle = "#05070a";
-	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	// A lit sign against a dark plate: the same warm amber the aperture bars
-	// around it use, so the shield reads as part of the docking face rather than
-	// as a label pasted onto it.
-	ctx.fillStyle = "#ffb347";
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	// **Fitted, not a fixed size.** Digram names run from two to eight characters;
-	// fitting still makes this safe if the vocabulary is widened later, and a fixed size cut long names
-	// off mid-word — which is what a look at the frame showed, and what no
-	// pixel-difference check would ever have reported: a clipped sign still
-	// contributes exactly as much ink as a whole one.
-	const text = name.toUpperCase();
-	const margin = canvas.width * 0.06;
-	let size = 132;
-	ctx.font = `bold ${size}px Menlo, monospace`;
-	const width = ctx.measureText(text).width;
-	if (width > canvas.width - margin * 2) {
-		size = Math.floor((size * (canvas.width - margin * 2)) / width);
+	const paint = () => {
+		ctx.fillStyle = "#05070a";
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		// A lit sign against a dark plate: the same warm amber the aperture bars
+		// around it use, so the shield reads as part of the docking face rather than
+		// as a label pasted onto it.
+		ctx.fillStyle = "#ffb347";
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		// **Fitted, not a fixed size.** Digram names run from two to eight characters;
+		// fitting still makes this safe if the vocabulary is widened later, and a fixed size cut long names
+		// off mid-word — which is what a look at the frame showed, and what no
+		// pixel-difference check would ever have reported: a clipped sign still
+		// contributes exactly as much ink as a whole one.
+		const text = name.toUpperCase();
+		const margin = canvas.width * 0.06;
+		let size = 132;
 		ctx.font = `bold ${size}px Menlo, monospace`;
-	}
-	ctx.fillText(text, canvas.width / 2, canvas.height / 2);
-	const texture = new THREE.CanvasTexture(canvas);
+		const width = ctx.measureText(text).width;
+		if (width > canvas.width - margin * 2) {
+			size = Math.floor((size * (canvas.width - margin * 2)) / width);
+			ctx.font = `bold ${size}px Menlo, monospace`;
+		}
+		ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+	};
+	paint();
+	const texture = canvasTexture(canvas, paint);
 	texture.colorSpace = THREE.SRGBColorSpace;
 	for (const plate of mesh.nameplates) {
 		const material = plate.material as THREE.MeshBasicMaterial;

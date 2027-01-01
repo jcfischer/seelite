@@ -575,6 +575,18 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-picture-restore.mjs",
+			"Blanks every decoded image and painted canvas the scene draws with, loses and restores the WebGL context, and checks that each picture is read or painted again, the view is as bright as before, and the clock is held until then.",
+			[
+				"context loss",
+				"graphics process",
+				"image bitmaps",
+				"canvas textures",
+				"sky bake",
+				"streamed lightmaps",
+			],
+		),
+		entry(
 			"probe-chase-view.mjs",
 			"Orbits the chase camera and checks the glass against Three.js's own projection: placed cues stay on their bodies, the boresight pip sits on the drawn nose, the beam starts at each hull muzzle, the gun aims from the hull whatever the orbit, and the cockpit-only floor is absent.",
 			[

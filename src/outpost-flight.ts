@@ -25,7 +25,7 @@
  */
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { sharedImagePlugin } from "./shared-image";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
@@ -254,7 +254,7 @@ export function prepareOutpostModel(
 ): Promise<void> {
 	let promise = ready.get(form);
 	if (!promise) {
-		promise = new GLTFLoader()
+		promise = gltfLoader()
 			.setMeshoptDecoder(MeshoptDecoder)
 			.register(sharedImagePlugin())
 			.loadAsync(OUTPOST_GLB_URLS[form], onProgress)
