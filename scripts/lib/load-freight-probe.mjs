@@ -1,5 +1,6 @@
 import { bootedGame } from "../probe-guard.mjs";
 import { gameUrl } from "./game-url.mjs";
+import { isDeepStrictEqual } from "node:util";
 
 /** One live launch, its scan, and a real en-route IndexedDB reload. */
 export async function loadFreightProbe(page, origin, check) {
@@ -234,7 +235,7 @@ export async function loadFreightProbe(page, origin, check) {
 			"live",
 			g.save.serialize(save),
 		);
-		return { balance, freight };
+		return { balance, freight, checkpoint: save.world };
 	}, launched.fixture.carrier);
 	check(
 		"the real docking callback unloads the saved hold with the policy off",
@@ -244,17 +245,26 @@ export async function loadFreightProbe(page, origin, check) {
 	);
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
-	const replayed = await page.evaluate(() => {
+	const replayed = await page.evaluate(async (checkpoint) => {
 		const g = window.__seelite;
+		const W = await import("/src/world-state.ts");
 		cancelAnimationFrame(g.animationFrame);
 		g.updateTrafficAuthority();
 		for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
 			g.updateTrafficAuthority();
-		return g.commerceWorld.galaxies[g.world.system.record.galaxy].freight;
-	});
+		const galaxy = g.world.system.record.galaxy;
+		return {
+			beforeAtS: checkpoint.gameTime,
+			afterAtS: g.world.gameTime,
+			actual: g.commerceWorld.galaxies[galaxy].freight,
+			expected: W.advanceTo(checkpoint, g.world.gameTime).galaxies[galaxy]
+				.freight,
+		};
+	}, unloaded.checkpoint);
 	check(
 		"a docking checkpoint replay does not credit freight again",
-		JSON.stringify(replayed) === JSON.stringify(unloaded.freight),
+		isDeepStrictEqual(replayed.actual, replayed.expected),
+		JSON.stringify(replayed),
 	);
 	await page.close();
 }

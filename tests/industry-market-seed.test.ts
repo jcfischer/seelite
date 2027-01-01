@@ -303,6 +303,7 @@ test("the module worker receives the same stock as the docked console", async ()
 			worker.onerror = reject;
 			worker.postMessage(input);
 		});
+		expect(result).not.toBeNull();
 		expect(result).toEqual(chooseShipment(input));
 	} finally {
 		worker.terminate();
