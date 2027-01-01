@@ -46,7 +46,7 @@ describe("the probe catalog", () => {
 				{},
 				discovered,
 			);
-			expect(selection.probes).toEqual([file]);
+			expect(selection).toMatchObject({ probes: [file] });
 		},
 	);
 	test("describes every gating probe the runner discovers, exactly once", () => {
