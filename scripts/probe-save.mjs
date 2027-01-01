@@ -29,11 +29,11 @@
 import { seedLiveSave } from "./lib/seed-live-save.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
-import { bootedGame } from "./probe-guard.mjs";
+import { bootedGame, tally } from "./probe-guard.mjs";
 import { SEED, openSaveProbe } from "./lib/save-probe.mjs";
 
-const { ORIGIN, browser, check, watch, exit, section } =
-	await openSaveProbe("store and debounce");
+const { ORIGIN, browser, section } = await openSaveProbe("store and debounce");
+const { check, watch, exit } = tally();
 let context = null;
 
 const median = (xs) => {

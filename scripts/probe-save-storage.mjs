@@ -1,10 +1,10 @@
 import { yardSaveProbe } from "./lib/yard-save-probe.mjs";
 import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
-import { bootedGame } from "./probe-guard.mjs";
+import { bootedGame, tally } from "./probe-guard.mjs";
 import { SEED, openSaveProbe } from "./lib/save-probe.mjs";
 
-const { ORIGIN, browser, check, watch, exit, section } =
-	await openSaveProbe("save metadata");
+const { ORIGIN, browser, section } = await openSaveProbe("save metadata");
+const { check, watch, exit } = tally();
 const extraContexts = [];
 try {
 	const context = await browser.newContext({

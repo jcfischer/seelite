@@ -1,4 +1,4 @@
-import { guardedOrigin, launchChromium, tally } from "../probe-guard.mjs";
+import { guardedOrigin, launchChromium } from "../probe-guard.mjs";
 
 export const SEED = 42;
 
@@ -16,5 +16,5 @@ export async function openSaveProbe(firstSection) {
 		sectionName = name;
 		sectionStarted = performance.now();
 	};
-	return { ORIGIN, browser, ...tally(), section };
+	return { ORIGIN, browser, section };
 }
