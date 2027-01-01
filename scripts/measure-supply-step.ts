@@ -181,6 +181,7 @@ export function supplyChain(policy: IndustryPolicy = REFINERY_POLICY) {
 	}
 	return {
 		galaxy,
+		beforeLaunch: initial,
 		contents,
 		record,
 		resupply,

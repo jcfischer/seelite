@@ -303,10 +303,14 @@ export function industrialJourney() {
 	const initial = newCommanderRecord("courier", { systemIndex: record.index });
 	initial.state.credits = 100000;
 	initial.dockedAt = input.voyage.from;
-	const pilot = reload({ world: start, commander: freighterPilot(initial) });
+	const pilot = reload({
+		world: route.beforeLaunch,
+		commander: freighterPilot(initial),
+	});
 	const bought = trade(trade(pilot, "Machinery", 1), ore, 10);
+	const departed = { ...bought, world: route.sail(bought.world, input) };
 
-	const missed = beforeBatch("missed", bought.world);
+	const missed = beforeBatch("missed", departed.world);
 	const docked = reload({
 		world: missed,
 		commander: { ...bought.commander, dockedAt: source },
@@ -354,8 +358,8 @@ export function industrialJourney() {
 			departureS: voyage.departureAtS,
 			dockedS: at,
 		})),
-		machinery: load(start, input, "Machinery"),
-		intact: arrival(beforeBatch("intact", bought.world)).summary,
+		machinery: load(departed.world, input, "Machinery"),
+		intact: arrival(beforeBatch("intact", departed.world)).summary,
 		missed: arrival(missed).summary,
 		repaired: shipment.summary,
 		deliveries,

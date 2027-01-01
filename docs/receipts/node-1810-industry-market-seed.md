@@ -34,6 +34,7 @@ loads 3 t and leaves zero. A 2 t hold leaves 1 t. Empty shelves dispatch an
 empty authoritative manifest. Other cases cover a refinery in another system,
 galaxy 3, recovery across market periods, reload, cache isolation, and an old
 8 t manifest that survives loading and delivers exactly once.
+It also runs the complete fixture used by the industrial browser journey.
 
 ## Comparable measurement arms
 
@@ -61,6 +62,9 @@ host. `/tmp/node1810-after-original-instrument.json` retains the intermediate
 comparison before changing console measurement convention. These are
 deterministic outcome comparisons; the incidental single-run timings are not
 performance claims.
+
+The final rerun is `/tmp/node1810-after-final.json`. Its paired corpus, supply
+report and yard catalogue are identical to the preceding corrected run.
 
 ## Eight-seed cockpit outcomes
 
@@ -139,5 +143,19 @@ needs tuning; any such proposal remains separate approval work under #1428.
 
 ## Verification
 
-Browser and final host-gate results will be recorded here after execution.
+The first browser invocation stopped at `spawnSync ps EPERM` before a browser
+launched. The authorized host rerun used ANGLE Metal on Apple M5 Pro and reached
+the guided job, then exposed an `insufficient-shelf` in the older journey
+fixture: its pilot bought Machinery after a commercial load had emptied the
+origin. `/tmp/node1810-journey-red.log` captures the added headless reproduction.
+The fixture now buys before departure, so the freighter uses the remaining
+stock. `/tmp/node1810-journey-green.log` reports eight passing tests and 62
+assertions. No shelf grant, stock cap or rate was changed to make it pass.
+
+The diagnostic full selector selected 104 of 150 probes, recorded in
+`/tmp/node1810-selection.log`. This is impact reporting, not authorization to
+run the full suite. Only the node's two probes and required smoke gate run.
+The standing ten-minute gap between GPU lock acquisitions is observed.
+
+Final browser and host-gate results will be recorded here after execution.
 The worktree remains available to the supervisor for pushing and review.

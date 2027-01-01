@@ -22,6 +22,16 @@ import { chooseShipment } from "../src/late-departure";
 import { freightVoyage } from "./helpers/freight-voyage";
 import { gameWith } from "./lib/game-methods";
 import { unloadFreight } from "../src/unload-freight";
+import { industrialJourney } from "../scripts/lib/industrial-journey";
+
+test("the browser journey buys real stock before the commercial load empties its shelf", () => {
+	const journey = industrialJourney();
+	expect(journey.finish.commander.state.hull).toBe("freighter");
+	expect(journey.trace.repaired).toEqual(journey.trace.intact);
+	expect(journey.trace.missed.available).toBeLessThan(
+		journey.trace.intact.available,
+	);
+});
 
 function consoleAt(
 	world: WorldState,
