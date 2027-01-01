@@ -3,6 +3,7 @@ import type {
 	MissingShipmentRow,
 	ShipmentObservation,
 } from "./missing-shipment-state";
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { outstandingAt } from "./recording-promise";
 
 /** https://github.com/jcfischer/seelite/issues/1438 */
@@ -164,10 +165,19 @@ export const passageAnswered = ({ memory }: Row): boolean =>
 export const passageOpen = (row: Row) =>
 	row.rescue !== undefined && !row.rescue.unanswered && !passageAnswered(row);
 
+/** Whether somebody the pilot helped can still pass on a tip. */
+export const mayStillTip = ({ memory }: Row, at: number): boolean =>
+	memory !== undefined &&
+	[
+		...memory.facts.filter((f) => f.id === "introduction"),
+		...memory.receipts,
+	].some(({ atS }) => at - atS < DERELICT_SALVAGER_S);
+
 const owesSomething = (row: Row, at: number) =>
 	row.resolvedAtS === undefined ||
 	row.marketAppliedAtS === undefined ||
 	passageOpen(row) ||
+	mayStillTip(row, at) ||
 	(row.memory?.copies.length ?? 0) > 0 ||
 	(row.memory?.promises.some((p) => outstandingAt(p, at)) ?? false);
 

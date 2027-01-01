@@ -628,7 +628,12 @@ try {
 
 	const approved = await page.evaluate(async () => {
 		const g = window.__seelite;
-		const { PILOT_TOPICS } = await import("/src/pilot-topics.ts");
+		const { PEOPLE_TOPICS, PILOT_TOPICS } = await import(
+			"/src/pilot-topics.ts"
+		);
+		const { BUYER_LINES, STATION_THANKS, SURVIVOR_LINES } = await import(
+			"/src/pilot-lines.ts"
+		);
 		const { COMMODITIES } = await import("/src/market.ts");
 		const long = (names) =>
 			names.reduce((a, b) => (b.length > a.length ? b : a), "");
@@ -645,6 +650,15 @@ try {
 			good: long(COMMODITIES.map(({ name }) => name)).toLowerCase(),
 			time: "59 minutes",
 			age: "59 minutes",
+			ship: long(stations),
+			home: long(stations),
+			name: long(stations),
+			does: "approach control",
+			buyer: "authority",
+		};
+		const tips = {
+			...words,
+			source: `${words.source} (${words.system})`,
 		};
 		const face = document.querySelector("#radio");
 		const seen = [];
@@ -653,6 +667,19 @@ try {
 				const text = line.replace(/\{(\w+)\}/g, (_, name) => words[name]);
 				seen.push({ speaker, text });
 			}
+		const people = [
+			...PEOPLE_TOPICS.flatMap(({ speaker, answer }) =>
+				answer.map((line) => [speaker, line]),
+			),
+			...Object.values(SURVIVOR_LINES).map((line) => ["survivor", line]),
+			...Object.values(BUYER_LINES).map((line) => ["merchant", line]),
+			...Object.values(STATION_THANKS).map((line) => ["station", line]),
+		];
+		for (const [speaker, line] of people)
+			seen.push({
+				speaker,
+				text: line.replace(/\{(\w+)\}/g, (_, name) => tips[name]),
+			});
 		const show = async ({ speaker, text }, family) => {
 			face.style.fontFamily = family;
 			g.berthClearedBy = () => (speaker === "station" ? "overhead-deep" : null);

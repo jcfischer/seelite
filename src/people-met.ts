@@ -1,9 +1,8 @@
 import type { TalkPart } from "./comms-control";
 import type { Party } from "./conversation";
 import type { IncidentMemory } from "./incident-memory";
-import { memoryIncidentId } from "./missing-shipment-rows";
-import type { MissingShipmentRow } from "./missing-shipment-state";
-import { PAGE_WORDS } from "./pilot-lines";
+import type { Remembered } from "./people-talk";
+import { REMARK_LINES } from "./pilot-lines";
 
 /** Someone an incident's memory holds, and what it remembers of them. */
 export interface MetPerson {
@@ -34,20 +33,35 @@ function remembered(memory: IncidentMemory, name: string): TalkPart[] {
 	}));
 }
 
-/** The people `src/incident-memory.ts` holds in one galaxy, by their ship's name (T18, T20). */
-export const metPeople = (
-	incidents: readonly MissingShipmentRow[],
-	shipName: (binding: MissingShipmentRow["binding"]) => string,
-): MetPerson[] =>
-	incidents.flatMap((row) =>
-		(row.memory?.contacts ?? []).map(({ name, atS }) => ({
-			party: {
-				id: `${memoryIncidentId(row)}/${name}`,
-				type: "person" as const,
-				name: `${PAGE_WORDS.survivorOf} ${shipName(row.binding)}`,
-				does: null,
+const remarked = ({ remarks }: Pick<Remembered, "remarks">): TalkPart[] =>
+	remarks.map(({ topic, atS, good }) => ({
+		atS,
+		lines: [
+			{
+				by: "ship",
+				text: good
+					? REMARK_LINES[topic].replace("{good}", good.toLowerCase())
+					: REMARK_LINES[topic],
+				atS,
 			},
-			atS,
-			parts: remembered(row.memory as IncidentMemory, name),
-		})),
-	);
+		],
+	}));
+
+const survivorName = ({ party }: Pick<Remembered, "party">) =>
+	party.id.slice(party.id.lastIndexOf("/") + 1);
+
+/** The people a galaxy remembers, for the page: who they are, and what passed
+ *  between them and the pilot (T18, T20, T42). */
+export const metPeople = (
+	people: readonly Pick<Remembered, "party" | "atS" | "remarks" | "row">[],
+): MetPerson[] =>
+	people.map((person) => ({
+		party: person.party,
+		atS: person.atS,
+		parts: [
+			...(person.row?.memory && person.party.does === null
+				? remembered(person.row.memory, survivorName(person))
+				: []),
+			...remarked(person),
+		].sort((a, b) => a.atS - b.atS),
+	}));

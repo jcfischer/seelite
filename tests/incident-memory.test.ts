@@ -28,6 +28,12 @@ import {
 } from "./helpers/save-restore-model";
 import { shipmentHandoffs } from "../src/missing-shipment-handoff";
 
+const parsed = (
+	raw: unknown,
+	row: Parameters<typeof parseIncidentMemory>[1],
+	now: number,
+) => parseIncidentMemory(raw, row, now, 47);
+
 const sale = (
 	world: SaveEnvelope["world"],
 	overrides: Partial<Parameters<typeof transferIncidentCopy>[1]> = {},
@@ -335,8 +341,8 @@ test("memory validation rejects malformed fields and timestamp boundaries", () =
 	expect(memoryIncidentId(row)).toBe(
 		`${row.binding.galaxy}:${row.binding.key}:${row.binding.instance}:${row.binding.voyage}`,
 	);
-	expect(parseIncidentMemory(undefined, row, now)).toBeUndefined();
-	expect(parseIncidentMemory(valid, row, now)).toEqual(valid);
+	expect(parsed(undefined, row, now)).toBeUndefined();
+	expect(parsed(valid, row, now)).toEqual(valid);
 	const mutations: ((m: any) => void)[] = [
 		(m) => {
 			m.extra = true;
@@ -426,18 +432,14 @@ test("memory validation rejects malformed fields and timestamp boundaries", () =
 	for (const mutate of mutations) {
 		const memory = structuredClone(valid);
 		mutate(memory);
-		expect(() => parseIncidentMemory(memory, row, now)).toThrow(
-			/incident memory/,
-		);
+		expect(() => parsed(memory, row, now)).toThrow(/incident memory/);
 	}
 	for (const invalid of [null, [], 1, "memory"])
-		expect(() => parseIncidentMemory(invalid, row, now)).toThrow(
-			/incident memory/,
-		);
-	expect(() =>
-		parseIncidentMemory(valid, { ...row, phase: "scheduled" }, now),
-	).toThrow(/incident memory/);
-	const detached = parseIncidentMemory(valid, row, now)!;
+		expect(() => parsed(invalid, row, now)).toThrow(/incident memory/);
+	expect(() => parsed(valid, { ...row, phase: "scheduled" }, now)).toThrow(
+		/incident memory/,
+	);
+	const detached = parsed(valid, row, now)!;
 	detached.facts[0].source = "other";
 	expect(valid.facts[0].source).toBe("Mara");
 });
@@ -496,15 +498,13 @@ test("receipt validation requires independent, dated, finite transfers and consi
 	for (const mutate of mutations) {
 		const memory = structuredClone(valid);
 		mutate(memory);
-		expect(() => parseIncidentMemory(memory, row, world.gameTime)).toThrow(
+		expect(() => parsed(memory, row, world.gameTime)).toThrow(
 			/incident memory/,
 		);
 	}
 	const zero = structuredClone(valid);
 	zero.receipts[0].paidCr = 0;
-	expect(
-		parseIncidentMemory(zero, row, world.gameTime)!.receipts[0].paidCr,
-	).toBe(0);
+	expect(parsed(zero, row, world.gameTime)!.receipts[0].paidCr).toBe(0);
 	const broken = structuredClone(valid);
 	broken.promises.push({
 		id: "deal",
@@ -515,9 +515,9 @@ test("receipt validation requires independent, dated, finite transfers and consi
 		atS: world.gameTime,
 		status: "broken",
 	});
-	expect(
-		parseIncidentMemory(broken, row, world.gameTime)!.promises[1].status,
-	).toBe("broken");
+	expect(parsed(broken, row, world.gameTime)!.promises[1].status).toBe(
+		"broken",
+	);
 });
 
 test("all collections accept their exact bound and reject one additional valid row", () => {
@@ -550,7 +550,7 @@ test("all collections accept their exact bound and reject one additional valid r
 		paidCr: 0,
 		exclusive: false,
 	}));
-	expect(parseIncidentMemory(memory, row, save.world.gameTime)).toEqual(memory);
+	expect(parsed(memory, row, save.world.gameTime)).toEqual(memory);
 	const additions = {
 		facts: { ...memory.facts[0], id: "extra" },
 		copies: "f0",
@@ -561,7 +561,7 @@ test("all collections accept their exact bound and reject one additional valid r
 	for (const [key, item] of Object.entries(additions)) {
 		const next = structuredClone(memory) as any;
 		next[key].push(item);
-		expect(() => parseIncidentMemory(next, row, save.world.gameTime)).toThrow(
+		expect(() => parsed(next, row, save.world.gameTime)).toThrow(
 			/incident memory/,
 		);
 	}
@@ -592,7 +592,7 @@ test("ordered references and promise exclusivity are checked independently", () 
 		status: "pending" as const,
 	};
 	memory.promises.push(exclusive);
-	expect(parseIncidentMemory(memory, row, save.world.gameTime)).toEqual(memory);
+	expect(parsed(memory, row, save.world.gameTime)).toEqual(memory);
 	const mutations: ((m: any) => void)[] = [
 		(m) => {
 			m.facts[0].atS = String(atS);
@@ -630,7 +630,7 @@ test("ordered references and promise exclusivity are checked independently", () 
 	for (const mutate of mutations) {
 		const next = structuredClone(memory);
 		mutate(next);
-		expect(() => parseIncidentMemory(next, row, save.world.gameTime)).toThrow(
+		expect(() => parsed(next, row, save.world.gameTime)).toThrow(
 			/incident memory/,
 		);
 	}
@@ -642,7 +642,7 @@ test("ordered references and promise exclusivity are checked independently", () 
 		paidCr: 0,
 		exclusive: false,
 	});
-	expect(parseIncidentMemory(memory, row, save.world.gameTime)).toEqual(memory);
+	expect(parsed(memory, row, save.world.gameTime)).toEqual(memory);
 	expect(
 		incidentMemoryLines({ ...row, memory }).filter((s) =>
 			s.startsWith("Passage"),
@@ -656,7 +656,7 @@ test("ordered references and promise exclusivity are checked independently", () 
 		beneficiary: "rival",
 	};
 	memory.promises.push(unrelated);
-	expect(parseIncidentMemory(memory, row, save.world.gameTime)).toEqual(memory);
+	expect(parsed(memory, row, save.world.gameTime)).toEqual(memory);
 });
 
 test("retention rejects valid-looking edits while allowing a genuine settlement", () => {
@@ -861,7 +861,7 @@ test("promise identity checks do not depend on a missing reference or a clock re
 		const next = structuredClone(memory);
 		Object.assign(next.promises[0], update);
 		expect(
-			parseIncidentMemory(
+			parsed(
 				{ ...next, incidentId: memoryIncidentId(row) },
 				row,
 				world.gameTime,
@@ -873,11 +873,9 @@ test("promise identity checks do not depend on a missing reference or a clock re
 	}
 	const invalid = structuredClone(memory) as any;
 	invalid.promises[0].kind = "other";
-	expect(() => parseIncidentMemory(invalid, row, world.gameTime)).toThrow(
-		/incident memory/,
-	);
+	expect(() => parsed(invalid, row, world.gameTime)).toThrow(/incident memory/);
 	const disguised = Object.assign(() => {}, memory);
-	expect(() => parseIncidentMemory(disguised, row, world.gameTime)).toThrow(
+	expect(() => parsed(disguised, row, world.gameTime)).toThrow(
 		/incident memory/,
 	);
 });
@@ -944,9 +942,7 @@ test("independent facts do not acquire another copy's exclusivity or passage pro
 		{ fact: "fire", buyer: "buyer", atS, paidCr: 1, exclusive: true },
 		{ fact: "other", buyer: "rival", atS, paidCr: 1, exclusive: false },
 	];
-	expect(parseIncidentMemory(separate, row, save.world.gameTime)).toEqual(
-		separate,
-	);
+	expect(parsed(separate, row, save.world.gameTime)).toEqual(separate);
 });
 
 for (const collection of ["promises", "receipts"] as const) {
@@ -965,9 +961,9 @@ for (const collection of ["promises", "receipts"] as const) {
 		for (const position of [0, 1]) {
 			const memory = structuredClone(row.memory!) as any;
 			memory[collection].splice(position, 0, null);
-			expect(() =>
-				parseIncidentMemory(memory, row, save.world.gameTime),
-			).toThrow("incident memory: inconsistent record");
+			expect(() => parsed(memory, row, save.world.gameTime)).toThrow(
+				"incident memory: inconsistent record",
+			);
 			expect(() =>
 				roundTrip({
 					...save,

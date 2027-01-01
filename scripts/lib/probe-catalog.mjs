@@ -931,6 +931,11 @@ export const PROBE_CATALOG = Object.freeze(
 			["raider", "demand", "cargo", "bluff", "communications", "cruise"],
 		),
 		entry(
+			"probe-people.mjs",
+			"Hails the people an incident left behind on the Courier's right screen: a passenger who counts on the pilot, a survivor who thanks them once and knows them after a reload, a buyer of a flight recording with a running promise and after a breach, and a station that got its cargo back.",
+			["communications", "survivor", "memory", "flight recording", "promise"],
+		),
+		entry(
 			"probe-interdiction.mjs",
 			"Exercises a live cruise interdiction, normal-flight drop, hostile contact, damage, and duel transition.",
 			["interdiction", "cruise", "raider", "damage", "combat transition"],

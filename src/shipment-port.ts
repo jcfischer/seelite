@@ -1,4 +1,9 @@
-import { carrierKey } from "./carrier-key";
+import {
+	type CarrierKey,
+	carrierKey,
+	localCarrierIdOfKey,
+	systemIndexOfKey,
+} from "./carrier-key";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { dockingRefusedByLaw } from "./legal";
 import { hasMarket } from "./market";
@@ -39,6 +44,27 @@ export function stationAt(
 		stations.set(key, found);
 	}
 	return found;
+}
+
+const ofCarriers = new Map<string, Station | undefined>();
+
+/** The generated station with this key. */
+export function stationOfCarrier(
+	seed: number,
+	galaxy: number,
+	key: CarrierKey,
+): Station | undefined {
+	const memo = `${seed}|${galaxy}|${key}`;
+	// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild give equal stations
+	if (!ofCarriers.has(memo)) {
+		const record = generateGalaxy(seed, galaxy).systems[systemIndexOfKey(key)];
+		const local = localCarrierIdOfKey(key);
+		ofCarriers.set(
+			memo,
+			generateContents(record).stations.find((s) => s.localCarrierId === local),
+		);
+	}
+	return ofCarriers.get(memo);
 }
 
 /** Why nothing may be handed over at this berth, or null. */

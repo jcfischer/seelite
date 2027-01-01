@@ -130,6 +130,7 @@ export async function carrierHitGame(actor: TrafficActor) {
 			localFrame: () => v3(),
 			localFrameMotion: () => ({ start: v3(), end: v3() }),
 			leaveWreck: () => null,
+			rememberAssault() {},
 			closeAttackSite() {},
 			victimFreed() {},
 			unregisterContact: (contact: { id: string }) =>

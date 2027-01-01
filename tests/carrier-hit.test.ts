@@ -282,6 +282,30 @@ describe("a missile", () => {
 	});
 });
 
+describe("an attack that was meant", () => {
+	const after = (landedFireS: number, hit: CarrierHit) =>
+		land(fightWith("freighter", { landedFireS }), hit).meant;
+
+	test("is fire that has landed for long enough, once", () => {
+		expect(after(0, gun(0.01))).toBe(false);
+		expect(after(0, gun(0.01, ASSAULT_FIRE_S))).toBe(true);
+		expect(after(ASSAULT_FIRE_S - 0.2, gun(0.01))).toBe(false);
+		expect(after(ASSAULT_FIRE_S - 0.05, gun(0.01))).toBe(true);
+		expect(after(ASSAULT_FIRE_S - 0.05, gun(0))).toBe(false);
+		expect(after(ASSAULT_FIRE_S, gun(0.01))).toBe(false);
+	});
+
+	test("is a stray hit on a bared hull no more than on a shield", () => {
+		expect(land(bared(fightWith()), gun(0.01)).meant).toBe(false);
+	});
+
+	test("is the pilot's own missile, and never a collision", () => {
+		expect(after(0, missile(1))).toBe(true);
+		expect(after(0, missile(1, v3(), false))).toBe(false);
+		expect(after(0, impact([RAM]))).toBe(false);
+	});
+});
+
 describe("an impact", () => {
 	test("leaves the ship where the meeting did, and hails and charges nobody", () => {
 		const { fight, consequences } = land(fightWith(), impact([RAM]));

@@ -57,13 +57,10 @@ import {
 	parseIncidentReports,
 } from "./incident-reports";
 import { carrierActor, resumedFlight, resumesAtS } from "./incident-resume";
-import {
-	adriftEndS,
-	advanceIncident,
-	deliveryDueS,
-	retainedIncidents,
-} from "./incident-time";
+import { adriftEndS, advanceIncident, deliveryDueS } from "./incident-time";
 import { buildHaulerPlans } from "./inter-system-traffic";
+import { type KnownPerson, settledIncidents } from "./known-people";
+import { parseKnownPeople } from "./known-people-save";
 import { chooseShipment, seenSincePlanned } from "./late-departure";
 import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
@@ -653,6 +650,7 @@ export interface GalaxyEnvelope {
 	shipmentCadence?: ShipmentCadence;
 	freedShortages?: FreedShortage[];
 	incidentReports?: IncidentReport[];
+	knownPeople?: KnownPerson[];
 	capabilityTime: {
 		genesisAt: number;
 		anchors: Record<CarrierKey, CapabilityTimeAnchor>;
@@ -708,6 +706,7 @@ const ENVELOPE_DOMAINS = [
 	"shipmentCadence",
 	"freedShortages",
 	"incidentReports",
+	"knownPeople",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
 	"freight",
@@ -730,6 +729,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"shipmentCadence",
 	"freedShortages",
 	"incidentReports",
+	"knownPeople",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
 	"freight",
@@ -1718,10 +1718,12 @@ export function armMissingShipment(
 		drawTrap(world.seed, binding, world.gameTime);
 	if (trap && trapMode === "trap-dropped") return world;
 	const galaxies = world.galaxies.slice();
+	const settled = settledIncidents(world.seed, env, world.gameTime);
 	galaxies[record.galaxy] = {
 		...env,
+		...settled,
 		missingShipments: [
-			...retainedIncidents(env.missingShipments, world.gameTime),
+			...settled.missingShipments,
 			{
 				binding,
 				boundAtS: search.bindingAtS ?? searchStartAtS,
@@ -4095,6 +4097,9 @@ const canonicalEnvelope = (
 	...(env.incidentReports?.length
 		? { incidentReports: structuredClone(env.incidentReports) }
 		: {}),
+	...(env.knownPeople?.length
+		? { knownPeople: structuredClone(env.knownPeople) }
+		: {}),
 	capabilityTime: {
 		genesisAt: env.capabilityTime.genesisAt,
 		anchors: canonicalMap(env.capabilityTime.anchors, (a) => ({
@@ -4945,6 +4950,14 @@ const parseEnvelope = (
 		slot,
 	);
 
+	const knownPeople = parseKnownPeople(
+		o.knownPeople,
+		seed,
+		slot,
+		gameTime,
+		missingShipments,
+	);
+
 	const visited = parseVisited(o.visited, slot);
 	let shipmentDeparturesSinceS: number | undefined;
 	if (o.shipmentDeparturesSinceS !== undefined) {
@@ -4972,6 +4985,7 @@ const parseEnvelope = (
 		...(shipmentCadence ? { shipmentCadence } : {}),
 		...(freedShortages.length ? { freedShortages } : {}),
 		...(incidentReports ? { incidentReports } : {}),
+		...(knownPeople?.length ? { knownPeople } : {}),
 		capabilityTime: legacy
 			? { genesisAt: gameTime, anchors: {} }
 			: parseCapabilityTimeDomain(o.capabilityTime, gameTime),

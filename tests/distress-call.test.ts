@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { CommsControl, type CommsHost } from "../src/comms-control";
+import { CommsControl } from "../src/comms-control";
 import {
 	answer,
 	CALL_WAIT_S,
@@ -42,6 +42,7 @@ import {
 	sceneOf,
 	step,
 } from "./helpers/attack-steps";
+import { quietCommsHost } from "./lib/quiet-comms-host";
 
 /** https://github.com/jcfischer/seelite/issues/1451 */
 const caller = distressCaller(rowOf(begun));
@@ -184,27 +185,16 @@ describe("on the radio", () => {
 		...caller.speaker,
 		party: { ...party, id: "other", name: "OTHER" },
 	};
-	const host: CommsHost = {
+	const host = quietCommsHost({
 		gameTime: () => now,
-		inFlight: () => true,
 		fitted: () => fitted,
-		onScreen: () => true,
-		missileIncoming: () => false,
 		who: () =>
 			gone
 				? "destroyed"
 				: { distanceKm: 1e9, onScanner: false, firedOn: false },
 		targetId: () => selected,
-		target: () => null,
-		reach: () => null,
-		facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
-		requestDocking: () => "",
-		offerAid: () => "",
-		answerDemand: () => "",
-		hearReport: () => {},
-		shipSays: () => {},
 		tone: (sound) => tones.push(sound ?? "message"),
-	};
+	});
 	const run = (seconds: number) => {
 		for (let t = 0; t < seconds; t += 0.5) {
 			now += 0.5;

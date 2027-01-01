@@ -59,6 +59,12 @@ import {
 import { homes, roster } from "./helpers/incident-game";
 import { incident, incidentIdOf } from "./helpers/shipment-incident";
 
+const parsed = (
+	raw: unknown,
+	row: Parameters<typeof parseIncidentMemory>[1],
+	now: number,
+) => parseIncidentMemory(raw, row, now, 47);
+
 const { reserved, binding, record, stationName } = incident(47, 2);
 const stations = generateContents(record).stations;
 const elsewhere = stations.find(
@@ -787,7 +793,7 @@ describe("the saved breach", () => {
 	const parse = (mutate: (m: any) => void) => {
 		const memory = structuredClone(memoryOf(heard));
 		mutate(memory);
-		return () => parseIncidentMemory(memory, row(heard), heard.world.gameTime);
+		return () => parsed(memory, row(heard), heard.world.gameTime);
 	};
 	const breach = (m: IncidentMemory) => m.promises[0].breach!;
 
@@ -804,7 +810,7 @@ describe("the saved breach", () => {
 		const s = promised();
 		const memory = structuredClone(memoryOf(s));
 		memory.promises[0].untilS = memory.promises[0].atS;
-		expect(() => parseIncidentMemory(memory, row(s), s.world.gameTime)).toThrow(
+		expect(() => parsed(memory, row(s), s.world.gameTime)).toThrow(
 			"incident memory",
 		);
 	});
@@ -873,7 +879,7 @@ describe("the saved breach", () => {
 			const memory = structuredClone(memoryOf(heard));
 			memory.receipts[1].atS = atS;
 			memory.promises[0].breach = { buyer: "authority", atS };
-			return () => parseIncidentMemory(memory, row(heard), until + 1);
+			return () => parsed(memory, row(heard), until + 1);
 		};
 		expect(soldAt(until - 1)).not.toThrow();
 		expect(soldAt(until)).toThrow("incident memory");
