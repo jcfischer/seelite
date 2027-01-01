@@ -60,12 +60,22 @@ try {
 			}
 			return { ...seen, phase: g.dockPhase };
 		};
+		const buys = [
+			...screen().querySelectorAll(
+				'[data-live-station-action="buy-commodity"]',
+			),
+		].map((el) => el.dataset.liveStationName);
+		const good = buys.at(-1);
 		return {
+			rows: buys.length,
+			good,
 			tab: watch('[data-live-station-tab="Market"]'),
-			button: watch('[data-live-station-action="buy-commodity"]'),
+			button: watch(
+				`[data-live-station-action="buy-commodity"][data-live-station-name="${good}"]`,
+			),
 		};
 	});
-	const both = Object.values(run);
+	const both = [run.tab, run.button];
 	const detail = JSON.stringify(run);
 	check(
 		"freight moves and the screen is redrawn while the ship stays docked",
@@ -80,8 +90,8 @@ try {
 		detail,
 	);
 	check(
-		"a focused station tab and a focused market button keep their focus",
-		both.every((r) => r.focusedFirst && r.lost === 0),
+		"a focused station tab and the last row's buy button keep their focus",
+		run.rows > 1 && both.every((r) => r.focusedFirst && r.lost === 0),
 		detail,
 	);
 } finally {
