@@ -1314,8 +1314,21 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-save.mjs",
-			"Checks browser IndexedDB save/load, transaction failure, migration, autosave, and storage-scale behavior.",
-			["save", "IndexedDB", "migration", "autosave", "storage failure"],
+			"Measures browser IndexedDB write and debounce costs, forces flight and docked save faults, trades and reloads, and checks docked and in-flight restoration.",
+			["save", "IndexedDB", "autosave", "storage failure", "restore"],
+		),
+		entry(
+			"probe-save-storage.mjs",
+			"Checks IndexedDB pointer-store upgrades, blocked and newer connections, copySlot and one-shot metadata, and reloads shipment memories, freight and yard custody.",
+			[
+				"save",
+				"IndexedDB",
+				"migration",
+				"pointer store",
+				"shipment",
+				"freight",
+				"yard custody",
+			],
 		),
 		entry(
 			"probe-sky.mjs",

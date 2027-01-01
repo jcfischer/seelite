@@ -4,28 +4,18 @@ import { parse } from "@typescript-eslint/parser";
 import { auditCheckPredicates } from "../scripts/lib/probe-check-audit.mjs";
 import originalRows from "./fixtures/probe-save-checks.json";
 
-const probeSources = [
+const source = [
 	"../scripts/probe-save.mjs",
 	"../scripts/probe-save-storage.mjs",
 	"../scripts/lib/yard-save-probe.mjs",
 ]
 	.map((path) => new URL(path, import.meta.url))
 	.filter(existsSync)
-	.map((path) => readFileSync(path, "utf8"));
+	.map((path) => readFileSync(path, "utf8"))
+	.join("\n");
 
 test("the split keeps every original save check condition and row name exactly once", () => {
-	const before = originalRows
-		.map(
-			({ name, predicate }) => `check(${JSON.stringify(name)}, ${predicate});`,
-		)
-		.join("\n");
-	const after = probeSources.join("\n");
-	expect(auditCheckPredicates(before, after)).toEqual({
-		matched: originalRows.length,
-		missing: [],
-		added: [],
-	});
-	const names: string[] = [];
+	const rows: { name: string; predicate: string }[] = [];
 	function visit(node: unknown) {
 		if (!node || typeof node !== "object") return;
 		const item = node as Record<string, any>;
@@ -34,13 +24,28 @@ test("the split keeps every original save check condition and row name exactly o
 			item.callee.type === "Identifier" &&
 			item.callee.name === "check"
 		)
-			names.push(item.arguments[0].value);
+			rows.push({
+				name: item.arguments[0].value,
+				predicate: source.slice(...item.arguments[1].range),
+			});
 		for (const [key, value] of Object.entries(item)) {
 			if (["range", "loc", "comments", "tokens"].includes(key)) continue;
 			if (Array.isArray(value)) value.forEach(visit);
 			else if (value && typeof value === "object") visit(value);
 		}
 	}
-	visit(parse(after, { sourceType: "module" }));
-	expect(names.sort()).toEqual(originalRows.map(({ name }) => name).sort());
+	visit(parse(source, { range: true, sourceType: "module" }));
+	expect(rows.map(({ name }) => name).sort()).toEqual(
+		originalRows.map(({ name }) => name).sort(),
+	);
+	for (const original of originalRows) {
+		const [current] = rows.filter(({ name }) => name === original.name);
+		const check = ({ name, predicate }: typeof original) =>
+			`check(${JSON.stringify(name)}, ${predicate});`;
+		expect(auditCheckPredicates(check(original), check(current))).toEqual({
+			matched: 1,
+			missing: [],
+			added: [],
+		});
+	}
 });
