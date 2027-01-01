@@ -128,10 +128,14 @@ const sample = () =>
 			const { from: port, to: aim } = g.gunTracer.segments[0];
 			const x = Math.round(w * (port.x + (aim.x - port.x) * 0.75));
 			const y = Math.round(h * (port.y + (aim.y - port.y) * 0.75));
-			const at = g.world.gameTime;
-			const byPhase = [];
-			for (let phase = 0; phase < 8; phase++) {
-				g.world.gameTime = at + phase / (8 * LASER_LOOK.pulseHz);
+			const start = g.world.gameTime;
+			const byFrame = [];
+			while (
+				byFrame.length < 600 &&
+				(byFrame.length < 8 ||
+					g.world.gameTime - start < 1 / LASER_LOOK.pulseHz)
+			) {
+				await new Promise(requestAnimationFrame);
 				const data = window.__compositeFrame(w, h, {
 					x: x - 6,
 					y: y - 6,
@@ -146,13 +150,12 @@ const sample = () =>
 						data[i] < data[i + 1] - 40
 					)
 						lit++;
-				byPhase.push(lit);
+				byFrame.push(lit);
 			}
-			g.world.gameTime = at;
-			const cyan = Math.max(...byPhase);
+			const cyan = Math.max(...byFrame);
 			return {
 				cyan,
-				byPhase,
+				byFrame,
 				tracerLeftS: g.gunFeedback.tracerLeftS,
 				heat: g.condition.heat,
 				shots: window.__shots,
