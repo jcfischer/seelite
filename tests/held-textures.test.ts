@@ -195,6 +195,7 @@ describe("textures held only while something draws them", () => {
 		expect(await settles(nothing)).toEqual([true, true]);
 
 		const yard = held.hold("a");
+		expect(held.idle).toBe(false);
 		await turns();
 		expect(await settles(() => finish("a"))).toEqual([false, true]);
 
