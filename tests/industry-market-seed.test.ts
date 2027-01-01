@@ -23,10 +23,15 @@ import { freightVoyage } from "./helpers/freight-voyage";
 import { gameWith } from "./lib/game-methods";
 import { unloadFreight } from "../src/unload-freight";
 
-function consoleAt(world: WorldState, galaxy = 0, system = 2) {
+function consoleAt(
+	world: WorldState,
+	galaxy = 0,
+	system = 2,
+	type: "trade" | "refinery" = "trade",
+) {
 	const record = generateGalaxy(world.seed, galaxy).systems[system];
 	const station = generateContents(record).stations.find(
-		(s) => s.type === "trade",
+		(s) => s.type === type,
 	)!;
 	const key = carrierKey(system, station.localCarrierId);
 	const saved = newCommanderRecord("courier");
@@ -221,12 +226,18 @@ test("world seed survives distant systems, galaxy namespaces, an epoch, recovery
 			advanceTo(world, world.gameTime + MARKET_PERIOD_MIN * 60 * 2),
 		),
 	);
-	for (const [galaxy, system] of [
-		[0, 2],
-		[0, 59],
-		[3, 2],
-	]) {
-		const { record, key, rows, deficits } = consoleAt(world, galaxy, system);
+	for (const [galaxy, system, type] of [
+		[0, 2, "trade"],
+		[0, 2, "refinery"],
+		[0, 59, "refinery"],
+		[3, 2, "trade"],
+	] as const) {
+		const { record, key, rows, deficits } = consoleAt(
+			world,
+			galaxy,
+			system,
+			type,
+		);
 		const snapshot = freightStockNow(world, record);
 		const available = refineryInputs(
 			{ seed: world.seed, record },
