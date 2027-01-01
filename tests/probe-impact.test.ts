@@ -656,8 +656,8 @@ describe("production contract ownership", () => {
 		quarantined.set(
 			FILE,
 			text.replace(
-				"new Map([\n",
-				'new Map([\n\t["probe-witchspace.mjs", "#1 the rift lens"],\n',
+				"new Map([",
+				'new Map([["probe-witchspace.mjs", "#1 the rift lens"],',
 			),
 		);
 		const select = (before: Map<string, string>, after: Map<string, string>) =>
@@ -679,7 +679,7 @@ describe("production contract ownership", () => {
 		const unknown = new Map(sources);
 		unknown.set(
 			FILE,
-			text.replace("new Map([\n", 'new Map([\n\t["probe-nope.mjs", "#1"],\n'),
+			text.replace("new Map([", 'new Map([["probe-nope.mjs", "#1"],'),
 		);
 		expect((await select(sources, unknown)).mode).toBe("all");
 		const outside = new Map(sources);

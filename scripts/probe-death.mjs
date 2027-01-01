@@ -25,7 +25,7 @@
  *    other fittings, the hold empty and the pod spent; arm 3's death without
  *    ejecting, pod fitted, wakes in a stock courier with nothing (D4, D6).
  *    Both are told on the docked console what the death took.
- * 6. **The eject warning** (#660 D12) paints on the glass below the derived
+ * 6. **The eject warning** (#660 D12) paints on the deck below the derived
  *    threshold with a pod fitted, names the key, and is said once per
  *    crossing.
  *
@@ -43,7 +43,11 @@ import {
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
-import { warningIsPainted } from "./lib/death-warning-paint.mjs";
+import {
+	warningIsPainted,
+	warningPaintDiff,
+} from "./lib/death-warning-paint.mjs";
+import { awaitReload, shootClip, warningClip } from "./lib/death-recovery.mjs";
 import {
 	installDeathFrameObserver,
 	inspectDeathReload,
@@ -330,14 +334,8 @@ if (dockArmed.store && dockArmed.station) {
 }
 await dockPage.close();
 
-const reloadAfter = async (p, trigger) => {
-	const reloaded = p.waitForEvent("load", { timeout: 20000 }).catch(() => null);
-	const result = await trigger();
-	return (await reloaded) ? result : null;
-};
-
 const killAndReload = (p) =>
-	reloadAfter(p, async () => {
+	awaitReload(p, async () => {
 		await p.evaluate(() => {
 			setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
 		});
@@ -345,7 +343,7 @@ const killAndReload = (p) =>
 	});
 
 const gunfireAndReload = (p, arm) =>
-	reloadAfter(p, () =>
+	awaitReload(p, () =>
 		p.evaluate((arm) => {
 			const g = window.__seelite;
 			g.resetFlightToStart();
@@ -848,13 +846,8 @@ await warnPage.goto(gameUrl(origin, { seed: 42, "no-save": true }));
 await bootedGame(warnPage);
 await warnPage.waitForFunction(() => !window.__seelite.clockHeld);
 const resetNoSaveFlight = await rememberFlightFixture(warnPage);
-const warned = await warnPage.evaluate(async () => {
-	const { migrateEquipment, equipmentNames } = await import("/src/loadout.ts");
-	// Moved pixels, and how many of them are amber in the second shot.
-	const { warningPaintDiff: diff } = await import(
-		"/scripts/lib/death-warning-paint.mjs"
-	);
-
+const law = await warnPage.evaluate(async () => {
+	const { migrateEquipment } = await import("/src/loadout.ts");
 	const g = window.__seelite;
 	const cost = await import("/src/death-cost.ts");
 	const names = await import("/src/key-names.ts");
@@ -867,92 +860,106 @@ const warned = await warnPage.evaluate(async () => {
 			const tick = () => (++k >= n ? resolve() : requestAnimationFrame(tick));
 			requestAnimationFrame(tick);
 		});
-	const shot = () => {
-		const face = g.cockpit.text.faces.get("notices");
-		if (!face) return null;
-		const { width, height } = face.ctx.canvas;
-		return face.ctx.getImageData(0, 0, width, height).data;
-	};
-	const setHull = (hull) => {
-		g.condition = { ...g.condition, hull };
-	};
-	const fit = (on) => {
-		g.commander = {
-			...g.commander,
-			loadout: migrateEquipment(g.commander.hull, on ? [market.ESCAPE_POD] : [])
-				.loadout,
-		};
-	};
-	const readWarnings = () => ({
-		due: g.ejectWarningDue,
-		render: g.ejectWarningRender,
-		alarm: g.leg.hullAlarmRender?.text ?? null,
-	});
-	const full = g.condition.hullMax;
-	fit(true);
-	setHull(full);
-	await frames(4);
-	const saidBefore = g.ejectWarningsSaid;
-	setHull(cost.EJECT_WARNING_HULL - 1);
-	await frames(4);
-	const warning = shot();
-	await frames(1);
-	const jitter = diff(warning, shot());
-	const render = g.ejectWarningRender ? { ...g.ejectWarningRender } : null;
-	const saidOnce = g.ejectWarningsSaid - saidBefore;
-	await frames(10);
-	const saidStill = g.ejectWarningsSaid - saidBefore;
-	fit(false);
-	await frames(4);
-	const noPod = readWarnings();
-	fit(true);
-	await frames(4);
-	const saidAgain = g.ejectWarningsSaid - saidBefore;
-	setHull(full);
-	await frames(4);
-	const healed = readWarnings();
-	const control = shot();
-	const painted = diff(control, warning);
 	const want = cost.ejectWarningText(names.ejectPrompt(g.layoutInForce()));
-	const readouts = g.cockpit.text;
-	const write = readouts.write;
-	const controls = [];
-	setHull(cost.EJECT_WARNING_HULL - 1);
-	try {
-		for (const fill of [null, "rgba(255, 110, 96, 0.97)"]) {
-			let intercepted = 0;
-			readouts.write = function (source, lines) {
+	const write = g.cockpit.text.write;
+	window.__warning = {
+		frames,
+		async hull(hull) {
+			g.condition = { ...g.condition, hull };
+			await frames(4);
+		},
+		async pod(on) {
+			g.commander = {
+				...g.commander,
+				loadout: migrateEquipment(
+					g.commander.hull,
+					on ? [market.ESCAPE_POD] : [],
+				).loadout,
+			};
+			await frames(4);
+		},
+		read: () => ({
+			due: g.ejectWarningDue,
+			render: g.ejectWarningRender,
+			alarm: g.leg.hullAlarmRender?.text ?? null,
+		}),
+		async intercept(fill) {
+			const seen = { count: 0 };
+			g.cockpit.text.write = function (source, lines) {
 				if (source === "notices")
 					lines = lines.flatMap((line) => {
 						if (line.text !== want) return [line];
-						intercepted += 1;
+						seen.count += 1;
 						return fill === null ? [] : [{ ...line, fill }];
 					});
 				return write.call(this, source, lines);
 			};
 			await frames(4);
-			controls.push({ fill, intercepted, painted: diff(control, shot()) });
-		}
-	} finally {
-		readouts.write = write;
-	}
-	await frames(4);
-	const restored = diff(control, shot());
+			return seen.count;
+		},
+		async restore() {
+			g.cockpit.text.write = write;
+			await frames(4);
+		},
+	};
 	return {
 		want,
 		threshold: cost.EJECT_WARNING_HULL,
-		render,
-		jitter,
-		painted,
-		controls,
-		restored,
-		saidOnce,
-		saidStill,
-		noPod,
-		saidAgain,
-		healed,
+		full: g.condition.hullMax,
 	};
 });
+const inWarningPage = (method, arg) =>
+	warnPage.evaluate(
+		([method, arg]) => window.__warning[method](arg),
+		[method, arg],
+	);
+const said = () => warnPage.evaluate(() => window.__seelite.ejectWarningsSaid);
+await inWarningPage("pod", true);
+await inWarningPage("hull", law.full);
+const saidBefore = await said();
+await inWarningPage("hull", law.threshold - 1);
+const clip = await warningClip(warnPage);
+const warning = await shootClip(warnPage, clip);
+await inWarningPage("frames", 1);
+const jitter = warningPaintDiff(warning, await shootClip(warnPage, clip));
+const render = (await inWarningPage("read")).render;
+const saidOnce = (await said()) - saidBefore;
+await inWarningPage("frames", 10);
+const saidStill = (await said()) - saidBefore;
+await inWarningPage("pod", false);
+const noPod = await inWarningPage("read");
+await inWarningPage("pod", true);
+const saidAgain = (await said()) - saidBefore;
+await inWarningPage("hull", law.full);
+const healed = await inWarningPage("read");
+const control = await shootClip(warnPage, clip);
+const painted = warningPaintDiff(control, warning);
+const controls = [];
+await inWarningPage("hull", law.threshold - 1);
+for (const fill of [null, "rgba(255, 110, 96, 0.97)"]) {
+	const intercepted = await inWarningPage("intercept", fill);
+	controls.push({
+		fill,
+		intercepted,
+		painted: warningPaintDiff(control, await shootClip(warnPage, clip)),
+	});
+	await inWarningPage("restore");
+}
+const restored = warningPaintDiff(control, await shootClip(warnPage, clip));
+const warned = {
+	...law,
+	clip,
+	render,
+	jitter,
+	painted,
+	controls,
+	restored,
+	saidOnce,
+	saidStill,
+	noPod,
+	saidAgain,
+	healed,
+};
 check(
 	"below the threshold with a pod, the glass says to eject and names the key",
 	warned.render?.text === warned.want && warned.want.includes("BACKSPACE"),
@@ -961,7 +968,11 @@ check(
 check(
 	"and the sentence is painted: amber pixels move against the whole-hull control",
 	warningIsPainted(warned.painted, warned.jitter),
-	JSON.stringify({ painted: warned.painted, jitter: warned.jitter }),
+	JSON.stringify({
+		painted: warned.painted,
+		jitter: warned.jitter,
+		clip: warned.clip,
+	}),
 );
 check(
 	"removing the warning fails the paint gate on the same face",
