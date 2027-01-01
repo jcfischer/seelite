@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateGalaxy } from "../src/galaxy";
+import { GALAXY_RADIUS_LY, generateGalaxy } from "../src/galaxy";
 import { equirectEnvironment } from "../src/light-rig";
 import { prepareSky, systemSky, takeSky } from "../src/sky-bake";
 import { generateContents } from "../src/system";
@@ -13,6 +13,20 @@ describe("the sky baked during the jump charge (#1663)", () => {
 	test("a system's sky parameters depend only on its record", () => {
 		expect(skyOf(a)).toEqual(skyOf(a));
 		expect(skyOf(a)).not.toEqual(skyOf(b));
+	});
+
+	test("the haze grows with the system's distance from the cluster centre", () => {
+		const inside = galaxy.systems.filter(
+			(s) => Math.hypot(s.pos.x, s.pos.y, s.pos.z) < GALAXY_RADIUS_LY,
+		);
+		expect(inside.length).toBeGreaterThan(0);
+		for (const record of inside.slice(0, 20)) {
+			const rLy = Math.hypot(record.pos.x, record.pos.y, record.pos.z);
+			const haze = skyOf(record).haze;
+			if (!haze) continue;
+			expect(haze.strength).toBeCloseTo(rLy / GALAXY_RADIUS_LY, 12);
+			expect(haze.strength).toBeLessThan(1);
+		}
 	});
 
 	test("the arrival takes the image the charge prepared for its system", () => {
