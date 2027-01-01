@@ -44,6 +44,23 @@ import { yardCommerceEnvelope } from "../../src/holdings";
 import { hullReachFrom } from "../../src/hull-reach";
 import { rungsOf } from "../../src/ladder";
 import { marketStationOf } from "../../src/market";
+import { freightVoyage } from "../../tests/helpers/freight-voyage";
+
+export function marketSeedCheckpoint() {
+	const { before, voyage } = freightVoyage();
+	const world = structuredClone(before);
+	world.gameTime -= 0.01;
+	world.galaxies[0].deficits = {
+		[voyage.from]: { goods: { Machinery: 2 }, updatedAt: world.gameTime / 60 },
+		[voyage.to]: { goods: { Machinery: 10 }, updatedAt: world.gameTime / 60 },
+	};
+	const commander = newCommanderRecord("courier", {
+		systemIndex: 2,
+		firstDay: "guided",
+	});
+	commander.dockedAt = voyage.from;
+	return { save: reload({ world, commander }), voyage };
+}
 
 const reload = (e: SaveEnvelope) =>
 	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));

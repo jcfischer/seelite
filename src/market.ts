@@ -768,9 +768,9 @@ export const listsCommodity = (
  * market with whatever else draws from that stream.
  */
 export const marketSeedFor = (
-	systemSeed: number,
+	worldSeed: number,
 	localCarrierId: string,
-): number => mix(mix(systemSeed, DOMAIN.MARKET), fnv1a(localCarrierId));
+): number => mix(mix(worldSeed, DOMAIN.MARKET), fnv1a(localCarrierId));
 
 const PHASE_TAG = 0x9e37;
 
@@ -825,13 +825,13 @@ export const hasMarket = (station: { type: string }): boolean =>
  */
 export function marketStationOf(
 	station: { type: string; localCarrierId: string; blackMarket: boolean },
-	systemSeed: number,
+	worldSeed: number,
 ): MarketStation {
 	if (!hasMarket(station))
 		throw new Error(
 			`station type ${station.type} has no market offset (economy-trade.md §3)`,
 		);
-	const seed = marketSeedFor(systemSeed, station.localCarrierId);
+	const seed = marketSeedFor(worldSeed, station.localCarrierId);
 	return {
 		type: station.type as StationTypeKey,
 		seed,

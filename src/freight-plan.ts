@@ -118,18 +118,26 @@ const loadable = (name: string) => {
 /** Read the shelves of every market station in `records`. `open` says whether a
  *  station's market is trading; a shut one still wants what it is short of. */
 export function freightSnapshot(input: {
+	seed: number;
 	records: readonly SystemRecord[];
 	deficits: DeficitMap;
 	atS: number;
 	frozen?: readonly FrozenLoad[];
 	open?: (port: CarrierKey) => boolean;
 }): FreightSnapshot {
-	const { records, deficits, atS, frozen = [], open = () => true } = input;
+	const {
+		seed,
+		records,
+		deficits,
+		atS,
+		frozen = [],
+		open = () => true,
+	} = input;
 	const ports: Record<CarrierKey, FreightPort> = {};
 	for (const record of records)
 		for (const station of generateContents(record).stations.filter(hasMarket)) {
 			const key = carrierKey(record.index, station.localCarrierId);
-			const market = marketStationOf(station, record.seed);
+			const market = marketStationOf(station, seed);
 			const goods: Record<string, FreightStock> = {};
 			for (const good of stationCommodities(market)) {
 				if (!loadable(good.name)) continue;
