@@ -271,9 +271,24 @@ try {
 			0;
 		g.world.gameTime = world.gameTime;
 		g.adoptWorld(out.world);
+		let steps = 0;
+		while (!g.updateTrafficAuthority()) {
+			if (++steps > 10000) throw Error("market stock did not settle");
+			await new Promise(requestAnimationFrame);
+		}
 		g.updateCockpit();
-		return { before, loaded, after: stock(out.world) };
+		return {
+			before,
+			loaded,
+			after: stock(g.commerceWorld),
+			pending: g.freightPending(),
+		};
 	});
+	check(
+		"the freight clock has settled before reading the visible shelf",
+		!debit.pending,
+		debit,
+	);
 	const shelfAfter = Number.parseInt(await machinery.innerText(), 10);
 	check(
 		"the visible Machinery shelf and freight ledger spend the same three tonnes",
