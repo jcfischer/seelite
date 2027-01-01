@@ -20,6 +20,17 @@ saved two-tonne Machinery deficit at seed 47, galaxy 0, system 2, departure
 1042.2672187210992 s. Both guided and free arms showed 3 t to the pilot but
 quoted and loaded 8 t for freight. The visible shelf then clamped to zero.
 
+The same-station replay `/tmp/node1810-seed-repro.ts` was also run against the
+original three core stock modules and the corrected modules. At the same
+station, 1042.2672187210992 s, epoch 0 and 2 t deficit, its console / planner /
+worker-input / refinery readings are 3 / 8 / 8 / 8 before and 3 / 3 / 3 / 3
+after. Both runs use the actual docked context method and market screen. The
+console's 62.2 Cr ask and 54 Cr bid are identical. Commands were
+`SEED_BASELINE=1 bun /tmp/node1810-seed-repro.ts` with the original core and
+`bun /tmp/node1810-seed-repro.ts` after restoring the correction. Results are
+`/tmp/node1810-same-station-before.json` and
+`/tmp/node1810-same-station-after.json`.
+
 The failing test was committed first at
 `aab9e8a3c5578a2deb8e1bd4b6332d7674998910`. Its output is
 `/tmp/node1810-red.log`: one passing negative control and five failures,

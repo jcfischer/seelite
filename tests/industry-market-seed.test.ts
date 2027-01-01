@@ -102,6 +102,8 @@ test("the saved two-tonne deficit leaves three tonnes in the console, planner an
 	const visible = consoleAt(world);
 	const row = visible.rows.find((r) => r.commodity.name === "Machinery")!;
 	expect(row.quantity).toBe(3);
+	expect(row.buyCr).toBe(62.2);
+	expect(row.sellCr).toBe(54);
 	const stock = freightStockNow(world, record).ports[voyage.from].goods
 		.Machinery.stock;
 	expect(stock).toBe(3);
