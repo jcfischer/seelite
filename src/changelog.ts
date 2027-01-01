@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2027-01-01",
+		text: "The interceptor, freighter, explorer, tug and prospector now have the Courier's three-screen cockpit, and you can talk to ships and stations from all of them.",
+		node: 1716,
+	},
+	{
+		date: "2027-01-01",
 		text: "Survivors you rescued and buyers of your flight recordings now remember you when you call them, and a station thanks you for bringing back its cargo.",
 		node: 1578,
 	},
@@ -47,11 +52,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		date: "2026-12-31",
 		text: "A missed freight delivery can now leave a refinery short of supplies and a shipyard short of Alloys.",
 		node: 1469,
-	},
-	{
-		date: "2026-12-31",
-		text: "The interceptor, freighter, explorer, tug and prospector now have the Courier's three-screen cockpit, and you can talk to ships and stations from all of them.",
-		node: 1716,
 	},
 	{
 		date: "2026-12-31",
