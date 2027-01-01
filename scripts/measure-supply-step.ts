@@ -21,10 +21,11 @@ import {
 	serializeWorld,
 	newWorld,
 	type WorldState,
+	type IndustryPolicy,
 } from "../src/world-state";
 
 const reload = (w: WorldState) => parseWorld(serializeWorld(w));
-export function supplyChain() {
+export function supplyChain(policy: IndustryPolicy = REFINERY_POLICY) {
 	const galaxy = generateGalaxy(47, 0);
 	const record = galaxy.systems[59];
 	const contents = generateContents(record);
@@ -134,23 +135,29 @@ export function supplyChain() {
 		dispatchFreight(
 			advanceTo(world, step.voyage.departureAtS),
 			galaxy,
-			REFINERY_POLICY,
+			policy,
 			[step.voyage],
 		).world;
 	const start = sail(newWorld(47), input);
-	const loss = loseFreight(
-		advanceTo(start, start.gameTime + 1),
-		0,
-		input.voyage,
-		{ causeKind: "weapons", actorId: "raider", playerRole: "none" },
-	);
+	const destroy = (w: WorldState) =>
+		loseFreight(advanceTo(w, w.gameTime + 1), 0, input.voyage, {
+			causeKind: "weapons",
+			actorId: "raider",
+			playerRole: "none",
+		});
+	const loss = destroy(start);
 	const machineryT = loss.manifest!.find((l) => l.good === "Machinery")!.tonnes;
 	const due = start.gameTime + MARKET_PERIOD_MIN * 60;
 	const drawn = stock(advanceTo(loss.world, due - 1), "Machinery");
-	function prepare(mode: "intact" | "missed" | "local" | "replaced") {
-		const delivered = input.arrive(advanceTo(start, input.at));
+	function beforeBatch(
+		mode: "intact" | "missed" | "local" | "replaced",
+		departure = start,
+	) {
+		const delivered = input.arrive(advanceTo(departure, input.at));
 		let w = advanceTo(
-			mode === "intact" || mode === "local" ? delivered : loss.world,
+			mode === "intact" || mode === "local"
+				? delivered
+				: destroy(departure).world,
 			due - 1,
 		);
 		w = trade(w, "Machinery", -drawn);
@@ -162,7 +169,10 @@ export function supplyChain() {
 			"Metallic ore RICH": 5,
 		}))
 			w = trade(w, good, left - stock(w, good));
-		return advanceTo(reload(w), yard.voyage.departureAtS);
+		return reload(w);
+	}
+	function prepare(mode: Parameters<typeof beforeBatch>[0]) {
+		return advanceTo(beforeBatch(mode), yard.voyage.departureAtS);
 	}
 	return {
 		galaxy,
@@ -171,6 +181,7 @@ export function supplyChain() {
 		resupply,
 		start,
 		input,
+		beforeBatch,
 		prepare,
 		stock,
 		trade,

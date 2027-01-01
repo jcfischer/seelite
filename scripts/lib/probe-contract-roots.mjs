@@ -9,6 +9,15 @@ const OWNERS = Object.freeze({
 		"src/bloom.ts",
 		"src/backdrop.ts",
 	],
+	"probe-industrial-journey.mjs": [
+		"scripts/probe-industrial-journey.mjs",
+		"scripts/lib/industrial-journey.ts",
+		"scripts/lib/destination-run.mjs",
+		"scripts/lib/await-yard.mjs",
+		"src/refinery-desk.ts",
+		"src/station-commit.ts",
+		"src/live-cockpit.ts",
+	],
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
 		"scripts/lib/incident-replay.mjs",
