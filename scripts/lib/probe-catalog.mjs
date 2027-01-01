@@ -1283,7 +1283,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-docked-screen.mjs",
-			"Docks and steps the game while freighters come and go, and checks that the station screen is there after every step and that a focused tab keeps its focus.",
+			"Docks and steps the game while freighters come and go, and checks that the station screen is there after every step and that a focused tab and market button keep their focus.",
 			["station console", "docked", "freight", "keyboard focus"],
 		),
 		entry(

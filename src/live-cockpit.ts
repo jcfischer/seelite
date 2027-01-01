@@ -1045,6 +1045,35 @@ export class LiveCockpit {
 		if (place.held !== null) this.restoreNativeFocus(scope, place.held);
 	}
 
+	private static readonly STATION_HELD = [
+		"[data-live-station-tab]",
+		"[data-live-station-action]",
+		"[data-outfit-slot]",
+		"[data-outfit-candidate]",
+		"[data-station-launch]",
+	].join(",");
+
+	private stationControls(): HTMLElement[] {
+		const scope = this.root.querySelector("[data-live-station-console]");
+		if (!scope || scope.querySelector("[data-live-requests]")) return [];
+		return [...scope.querySelectorAll<HTMLElement>(LiveCockpit.STATION_HELD)];
+	}
+
+	private heldStationControl(): string | null {
+		if (this.pressing) return null;
+		const held = this.stationControls().find(
+			(el) => el === document.activeElement,
+		);
+		return held ? LiveCockpit.focusIdOf(held) : null;
+	}
+
+	private restoreStationControl(held: string | null) {
+		if (held === null) return;
+		this.stationControls()
+			.find((el) => LiveCockpit.focusIdOf(el) === held)
+			?.focus({ preventScroll: true });
+	}
+
 	private keepRingOnRequests() {
 		this.focusCursor = keepFocusAmong(
 			this.focusIds(this.focusElements()).map((id) => ({ id })),
@@ -1263,8 +1292,10 @@ export class LiveCockpit {
 			this.navRowsById.clear();
 			this.releaseChartHost();
 			const place = this.requestsPlace();
+			const held = this.heldStationControl();
 			this.root.innerHTML = this.markup(state);
 			this.restoreRequestsPlace(place);
+			this.restoreStationControl(held);
 			const find = (selector: string) =>
 				this.root.querySelector<HTMLElement>(selector);
 			this.elements = {

@@ -36,38 +36,52 @@ try {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);
 		const screen = () => document.querySelector("[data-live-station-console]");
-		const tab = () =>
-			document.querySelector('[data-live-station-tab="Market"]');
 		const galaxy = g.world.system.record.galaxy;
 		const loads = () => g.commerceWorld.galaxies[galaxy].freight?.loads;
-		const from = g.world.gameTime;
-		const seen = { steps: 0, freightMoves: 0, gone: 0, focusLost: 0 };
-		tab().focus();
-		seen.focusedFirst = document.activeElement === tab();
-		while (g.world.gameTime - from < 1800) {
-			const before = loads();
-			g.step(g.units.MAX_DT);
-			g.updateCockpit();
-			seen.steps++;
-			if (loads() !== before) seen.freightMoves++;
-			if (!screen()) seen.gone++;
-			if (!tab() || document.activeElement !== tab()) {
-				seen.focusLost++;
-				tab()?.focus();
+		const watch = (selector) => {
+			const control = () => screen()?.querySelector(selector);
+			const seen = { steps: 0, freightMoves: 0, redraws: 0, gone: 0, lost: 0 };
+			const from = g.world.gameTime;
+			control().focus();
+			seen.focusedFirst = document.activeElement === control();
+			while (g.world.gameTime - from < 900) {
+				const before = loads();
+				const drawn = screen();
+				g.step(g.units.MAX_DT);
+				g.updateCockpit();
+				seen.steps++;
+				if (loads() !== before) seen.freightMoves++;
+				if (!screen()) seen.gone++;
+				if (screen() !== drawn) seen.redraws++;
+				if (!control() || document.activeElement !== control()) {
+					seen.lost++;
+					control()?.focus();
+				}
 			}
-		}
-		return { ...seen, phase: g.dockPhase };
+			return { ...seen, phase: g.dockPhase };
+		};
+		return {
+			tab: watch('[data-live-station-tab="Market"]'),
+			button: watch('[data-live-station-action="buy-commodity"]'),
+		};
 	});
+	const both = Object.values(run);
 	const detail = JSON.stringify(run);
 	check(
-		"freighters come and go while the ship stays docked",
-		run.phase === "docked" && run.freightMoves > 0,
+		"freight moves and the screen is redrawn while the ship stays docked",
+		both.every(
+			(r) => r.phase === "docked" && r.freightMoves > 0 && r.redraws > 0,
+		),
 		detail,
 	);
-	check("the station screen is there after every step", run.gone === 0, detail);
 	check(
-		"a focused tab keeps its focus",
-		run.focusedFirst && run.focusLost === 0,
+		"the station screen is there after every step",
+		both.every((r) => r.gone === 0),
+		detail,
+	);
+	check(
+		"a focused station tab and a focused market button keep their focus",
+		both.every((r) => r.focusedFirst && r.lost === 0),
 		detail,
 	);
 } finally {
