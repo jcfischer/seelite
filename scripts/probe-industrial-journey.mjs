@@ -240,10 +240,9 @@ try {
 		cancelAnimationFrame(window.__seelite.animationFrame),
 	);
 	await tab("Market");
-	const machinery = page.locator(
-		'[data-live-market-row="Machinery"] [data-live-shelf]',
-	);
-	const shelfBefore = Number.parseInt(await machinery.innerText(), 10);
+	const machinery = () =>
+		page.locator('[data-live-market-row="Machinery"] [data-live-shelf]');
+	const shelfBefore = Number.parseInt(await machinery().innerText(), 10);
 	const debit = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { marketSeedCheckpoint } = await import(
@@ -289,7 +288,7 @@ try {
 		!debit.pending,
 		debit,
 	);
-	const shelfAfter = Number.parseInt(await machinery.innerText(), 10);
+	const shelfAfter = Number.parseInt(await machinery().innerText(), 10);
 	check(
 		"the visible Machinery shelf and freight ledger spend the same three tonnes",
 		shelfBefore === 3 &&
@@ -306,8 +305,8 @@ try {
 	await tab("Market");
 	check(
 		"the spent shelf remains empty after a real reload",
-		Number.parseInt(await machinery.innerText(), 10) === 0,
-		await machinery.innerText(),
+		Number.parseInt(await machinery().innerText(), 10) === 0,
+		await machinery().innerText(),
 	);
 } finally {
 	await browser.close();
