@@ -411,6 +411,18 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-deck-hulls.mjs",
+			"Boots every purchasable hull that flies the three-screen deck, opens each page by its softkey, reads the ship's own hull, tank, hold and weapons, checks that no page names the Courier on another hull, reaches both sides, the radar and the flight controls by key and hails a station on the radio; the Longwall keeps its own bridge, and a hull traded in dock launches in the right cockpit in both directions.",
+			[
+				"courier deck",
+				"flown hull",
+				"cabin selection",
+				"systems page",
+				"radio",
+				"hull change",
+			],
+		),
+		entry(
 			"probe-comms.mjs",
 			"Hails a station and a ship in flight, asks for docking clearance by conversation and by key, answers and ignores calls by key, gamepad and mouse, holds a conversation through a hull alarm, flies a docking during a call, checks the longest line and six replies fit with a wider typeface, checks that a call goes on in chase view, at a side console and at the radar with its controls off, that another ship's cabin has no radio, and that the target readout and the struck carrier's hail are unchanged. Works the Comms page by mouse, keyboard and gamepad: people in their groups, a long conversation that scrolls with its replies in view, the Events view, and one name for a ship on the glass, the target screen, a call and the page.",
 			[

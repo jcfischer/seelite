@@ -382,6 +382,12 @@ const OWNERS = Object.freeze({
 		"src/commander-flow.ts",
 		"src/commander-overlay.ts",
 	],
+	"probe-deck-hulls.mjs": [
+		"scripts/probe-deck-hulls.mjs",
+		"src/cockpit-eye.ts",
+		"src/courier-deck/deck.ts",
+		"src/courier-deck/instruments.ts",
+	],
 	"probe-comms.mjs": [
 		"scripts/probe-comms.mjs",
 		"src/comms-control.ts",

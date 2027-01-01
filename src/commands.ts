@@ -889,7 +889,7 @@ const AUTHORED = [
 	},
 	{
 		id: "view.radar",
-		name: "Look down at radar (Courier)",
+		name: "Look down at radar (not Longwall)",
 		group: "view",
 		views: COCKPIT,
 		keys: ["8"],
@@ -897,7 +897,7 @@ const AUTHORED = [
 	},
 	{
 		id: "view.seatSwap",
-		name: "Flight controls (Courier) / switch seat (Longwall)",
+		name: "Flight controls / switch seat (Longwall)",
 		group: "view",
 		views: COCKPIT,
 		keys: ["5"],

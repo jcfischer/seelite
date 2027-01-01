@@ -84,7 +84,7 @@ describe("the cruise tuning commands ship without a key (node #1584)", () => {
 	});
 
 	test("the Courier's Tuning page has a button for each of them", () => {
-		const page = instrumentPage("Tuning");
+		const page = instrumentPage("Tuning", "courier");
 		const buttons = [...page.matchAll(/data-command="([^"]+)"/g)].map(
 			(match) => match[1] as string,
 		);

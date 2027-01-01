@@ -1896,11 +1896,6 @@
       "count": 8
     }
   },
-  "src/courier-deck/instruments.ts": {
-    "seelite/imports-first": {
-      "count": 3
-    }
-  },
   "src/courier-hull.ts": {
     "seelite/no-comments": {
       "count": 4

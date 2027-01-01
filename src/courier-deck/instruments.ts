@@ -1,4 +1,9 @@
-export function courier(yaw: number, system: number) {
+import { cruiseSpeed, type CruiseParams } from "../cruise";
+import { C_KMS, AU_KM } from "../units";
+import type { CommandId } from "../commands";
+import type { HullId } from "../hull";
+type Loft = (rings: number[][], id: number) => void;
+function drawing(shape: (loft: Loft) => void, yaw: number, system: number) {
 	const faces: [number, string][] = [];
 	function project([x, y, z]: number[]) {
 		const u = x * Math.cos(yaw) + z * Math.sin(yaw),
@@ -32,6 +37,14 @@ export function courier(yaw: number, system: number) {
 			}
 		face(pts[pts.length - 1], 4);
 	}
+	shape(loft);
+	const body = faces
+		.sort((a, b) => a[0] - b[0])
+		.map((f) => f[1])
+		.join("");
+	return body;
+}
+function courier(loft: Loft) {
 	loft(
 		[
 			[-130, 0, 72, -22, 26],
@@ -79,15 +92,27 @@ export function courier(yaw: number, system: number) {
 			d === -1 ? 1 : 0,
 		);
 	}
-	const body = faces
-		.sort((a, b) => a[0] - b[0])
-		.map((f) => f[1])
-		.join("");
-	return body;
 }
-import { cruiseSpeed, type CruiseParams } from "../cruise";
-import { C_KMS, AU_KM } from "../units";
-import type { CommandId } from "../commands";
+function neutral(loft: Loft) {
+	const box = (z: number[], x: number, w: number, b: number, t: number) =>
+		z.map((at) => [at, x, w, b, t]);
+	loft(box([-70, 80], 0, 54, -22, 26), 3);
+	loft(
+		[
+			[80, 0, 40, -14, 20],
+			[165, 0, 18, -8, 8],
+		],
+		2,
+	);
+	for (const d of [-1, 1]) {
+		loft(box([-150, -70], d * 30, 24, -16, 20), 0);
+		loft(box([20, 115], d * 72, 10, -10, 6), 1);
+	}
+}
+const SHAPES: Partial<Record<HullId, (loft: Loft) => void>> = { courier };
+export function schematic(hull: HullId, yaw: number, system: number) {
+	return drawing(SHAPES[hull] ?? neutral, yaw, system);
+}
 export const dials = [
 	["exponent", "Curve exponent"],
 	["vMax", "Speed limit"],
@@ -117,10 +142,11 @@ export function curve(p: CruiseParams) {
 export function action(id: CommandId, label: string) {
 	return '<button data-command="' + id + '">' + label + "</button>";
 }
-export function instrumentPage(title: string) {
+export function instrumentPage(title: string, hull: HullId) {
+	const ship = hull[0].toUpperCase() + hull.slice(1);
 	if (title === "Systems")
 		return (
-			'<section><small>Courier · component view</small><svg viewBox="0 0 660 350" aria-label="Courier schematic"></svg><div class="selectors">' +
+			`<section><small>${ship} · component view</small><svg viewBox="0 0 660 350" aria-label="${ship} schematic"></svg><div class="selectors">` +
 			["Drive", "Weapons", "Flight", "Hull"]
 				.map((n, i) => '<button data-part="' + i + '">' + n + "</button>")
 				.join("") +

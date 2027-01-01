@@ -28,6 +28,7 @@ import {
 	type CabinId,
 	cabinForHull,
 	cockpitEyeKm,
+	hullHasDeck,
 } from "./cockpit-eye";
 import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
@@ -2727,7 +2728,7 @@ class Game {
 	private get courierDeckActive() {
 		return (
 			!!this.mfd &&
-			this.flownHull === "courier" &&
+			hullHasDeck(this.flownHull) &&
 			this.view === "cockpit" &&
 			!this.cabinHidden &&
 			!this.photoMode &&
@@ -2736,7 +2737,7 @@ class Game {
 		);
 	}
 	private faceCourierForward() {
-		if (this.flownHull === "courier") this.setHeadLook("forward");
+		if (hullHasDeck(this.flownHull)) this.setHeadLook("forward");
 	}
 	private turnMfd(side: "left" | "right") {
 		if (this.courierDeckActive) this.mfd!.open(side);
@@ -8198,7 +8199,7 @@ class Game {
 	private stepDistress() {
 		if (!this.inOpenFlight()) return;
 		const row = callDue(this.commerceWorld, this.world.system.record);
-		const deckLoading = this.flownHull === "courier" && !this.deckSettled;
+		const deckLoading = hullHasDeck(this.flownHull) && !this.deckSettled;
 		if (
 			row &&
 			!deckLoading &&
@@ -14296,7 +14297,7 @@ class Game {
 	}
 
 	private get radioFitted(): boolean {
-		return !!this.mfd && this.flownHull === "courier";
+		return !!this.mfd && hullHasDeck(this.flownHull);
 	}
 
 	private radioOnScreen(): boolean {
@@ -20081,6 +20082,7 @@ class Game {
 			const director =
 				this.mfd!.title === "Target" ? this.directorState() : null;
 			this.mfd!.draw({
+				hull: this.flownHull,
 				docked: this.dock.phase === "docked",
 				held: !!this.launchHold,
 				traffic,

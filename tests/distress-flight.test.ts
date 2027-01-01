@@ -92,9 +92,21 @@ describe("a freighter under attack", () => {
 		expect(played).toEqual(["distress"]);
 	});
 
-	test("is read on the glass in another ship", async () => {
-		const { game, played, steps } = await flight({
+	test("waits for the deck in another ship that has one", async () => {
+		const { game, row, steps } = await flight({
 			flownHull: "freighter",
+			deckSettled: false,
+		});
+		steps(1);
+		expect(row().attack!.called).toBeUndefined();
+		game.deckSettled = true;
+		steps(1);
+		expect(row().attack!.called).toBe(true);
+	});
+
+	test("is read on the glass in a ship with no deck", async () => {
+		const { game, played, steps } = await flight({
+			flownHull: "miner",
 			radioFitted: false,
 		});
 		steps(1);

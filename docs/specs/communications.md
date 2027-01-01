@@ -576,10 +576,12 @@ removed.
   sounds its own signal instead (#1451).
 - Only the last line is shown. A line from the ship itself is labelled `SHIP`.
 
-**Other ships are deferred** (principal, 2026-12-24). Their cabins have no screen
-that can hold a conversation. Until one is designed, the radio is off in them:
-*talk* does nothing, nobody calls, and `c` asks for clearance as it always did. The
-same holds in the Courier until its deck has loaded.
+**Every ship with the deck has the radio** (principal, 2026-12-26, node #1716).
+`hullHasDeck` (`src/cockpit-eye.ts`) says which ships those are. Where this
+section says the Courier, it means all of them. The Longwall has no screen that can
+hold a conversation, so its radio is off: *talk* does nothing, nobody calls, and
+`c` asks for clearance as it always did. The same holds in any ship until its deck
+has loaded.
 
 **T40. Voice.** Text comes first and is complete without sound. Approach control's
 answers, the welcome and "cease fire" are spoken as today, also when clearance is
@@ -850,7 +852,8 @@ rest as recommended, all on 2026-12-24.
   incident does not change. #1578 reports the size of a save with a full list.
 - **D12. Place. Decided 2026-12-24:** the Courier's forward right screen, in place of
   the target readout, with three replies at a time. The principal judged it readable
-  in the normal and the wide lens. Other ships are deferred.
+  in the normal and the wide lens. Other ships were deferred, and #1716 gave the
+  screen to every ship that flies the deck.
 
 One question stays open by the principal's choice (Q21): whether five replies are
 too many. It is judged in flight after #1575 is merged. The Courier's screen shows

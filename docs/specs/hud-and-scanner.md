@@ -50,7 +50,11 @@ column of text.
 
 ## 1. Cockpit hierarchy and ownership
 
-The Courier A flight deck uses the remappable head controls. The defaults
+The Courier A flight deck is flown in every ship a pilot can buy except the
+Longwall (#1716). `hullHasDeck` in `src/cockpit-eye.ts` owns that rule. Where this
+section says the Courier, it means every ship with the deck.
+
+The deck uses the remappable head controls. The defaults
 are 1 for port, 3 for starboard and 2 for forward. Back also leaves a
 focused page. The two outer displays return to their summaries in forward
 flight. The central radar remains a local scope.
