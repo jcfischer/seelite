@@ -25,7 +25,6 @@ export class HeldTextures<K> {
 	private readonly failed = new Set<K>();
 	private readonly waiting = new Set<() => void>();
 	private loading: { key: K; stop: AbortController } | null = null;
-	private scheduled = false;
 
 	constructor(
 		private readonly load: (
@@ -58,7 +57,11 @@ export class HeldTextures<K> {
 	}
 
 	get idle(): boolean {
-		return !this.scheduled && !this.loading && this.next() === undefined;
+		return (
+			!this.loading &&
+			this.next() === undefined &&
+			[...this.held.keys()].every((key) => this.leases.has(key))
+		);
 	}
 
 	settled(): Promise<void> {
@@ -69,6 +72,7 @@ export class HeldTextures<K> {
 		return new Promise((resolve) => {
 			const check = () => {
 				if (!met()) return;
+				// Stryker disable next-line CallExpression: a promise resolved twice stays as it was; this only drops the closure.
 				this.waiting.delete(check);
 				resolve();
 			};
@@ -84,12 +88,7 @@ export class HeldTextures<K> {
 	}
 
 	private schedule(): void {
-		if (this.scheduled) return;
-		this.scheduled = true;
-		queueMicrotask(() => {
-			this.scheduled = false;
-			this.reconcile();
-		});
+		queueMicrotask(() => this.reconcile());
 	}
 
 	private reconcile(): void {

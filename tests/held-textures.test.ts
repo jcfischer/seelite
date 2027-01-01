@@ -140,7 +140,8 @@ describe("textures held only while something draws them", () => {
 	test("a failed load leaves the yard dark without blocking it, and the next yard tries again", async () => {
 		const { held, started, pending, finish } = bench();
 		const warn = console.warn;
-		console.warn = () => {};
+		const said: string[] = [];
+		console.warn = (text: string) => said.push(text);
 		try {
 			const yard = held.hold("a");
 			await turns();
@@ -149,16 +150,65 @@ describe("textures held only while something draws them", () => {
 			await turns();
 			expect(started).toEqual(["a"]);
 			expect(held.idle).toBe(true);
+			expect(said).toEqual(["held-textures: a was not loaded"]);
 			yard.release();
 			await turns();
 			held.hold("a");
 			await turns();
 			await finish("a");
 			expect(started).toEqual(["a", "a"]);
-			expect(held.texture("a")).not.toBeNull();
+			expect(held.texture("a")).toBeInstanceOf(THREE.Texture);
 		} finally {
 			console.warn = warn;
 		}
+	});
+
+	test("a stopped load that ends in an error does not count as a failure", async () => {
+		const { held, started, pending, finish } = bench();
+		const gone = held.hold("a");
+		await turns();
+		gone.release();
+		await turns();
+		const back = held.hold("a");
+		pending.get("a")?.fail();
+		await turns();
+		expect(started).toEqual(["a", "a"]);
+		await finish("a");
+		await back.ready;
+		expect(held.texture("a")).toBeInstanceOf(THREE.Texture);
+	});
+
+	test("settled waits for a load, a free and a stopped load, and for nothing else", async () => {
+		const { held, finish } = bench();
+		const settles = async (act: () => Promise<void>) => {
+			let done = false;
+			void held.settled().then(() => {
+				done = true;
+			});
+			await turns();
+			const before = done;
+			await act();
+			await turns();
+			return [before, done];
+		};
+		const nothing = async () => {};
+		expect(await settles(nothing)).toEqual([true, true]);
+
+		const yard = held.hold("a");
+		await turns();
+		expect(await settles(() => finish("a"))).toEqual([false, true]);
+
+		yard.release();
+		expect(held.idle).toBe(false);
+		await turns();
+		expect(held.idle).toBe(true);
+
+		const gone = held.hold("b");
+		await turns();
+		gone.release();
+		await turns();
+		expect(held.idle).toBe(false);
+		expect(await settles(() => finish("b"))).toEqual([false, true]);
 	});
 
 	test("repeated jumps leave no more textures than one visit", async () => {
