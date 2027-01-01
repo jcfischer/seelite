@@ -13,7 +13,8 @@ Evidence is in `seelite-looks/1804/`: the scripts, the logs `run1.log` to
   `src/held-textures.ts` counts the leases, loads one lightmap at a time, and
   frees one when its last yard is gone.
 - On a jump the old system gives up its leases at once, before the new system's
-  lightmap is decoded. A form that both systems have is kept.
+  lightmap is decoded. That includes a yard whose model is still being installed;
+  this one case follows from the code and has no test of its own. A form that both systems have is kept.
 - Until its lightmap is there, a yard draws with a black one of a single pixel.
   Its programs stay the same, so nothing compiles when the real one arrives.
 - The encoded files, 4.7 MB together, are downloaded with the models and kept. A
@@ -67,8 +68,10 @@ holds references, so it shows the worst case.
 ## Checks
 
 - **`probe-yard-lightmaps`** jumps twice round a system without a yard and one of
-  each form, and counts the lightmap-sized textures on the GPU. Main fails four
-  of its six checks with three at all times; this change passes all six.
+  each form, and counts the lightmap-sized textures on the GPU. Main holds three at
+  all times and failed four of its first six checks. This change passes those and a
+  seventh, added in review: a jump between two systems with the same form loads
+  nothing again.
 - **A dead graphics process,** killed in WebKit at a yard after a jump: the yard's
   lightmap comes back (brightness 22.4 before, 22.6 after). A jump on to a system
   without a yard leaves none, and the next yard gets its own.

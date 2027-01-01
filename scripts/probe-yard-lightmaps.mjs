@@ -29,7 +29,7 @@ watch(page);
 await page.addInitScript(() => {
 	const proto = WebGL2RenderingContext.prototype;
 	const live = new Map();
-	const counted = { now: 0, peak: 0 };
+	const counted = { now: 0, peak: 0, made: 0 };
 	const recount = () => {
 		counted.now = [...live.values()].filter(
 			(size) => size === "4096x4096",
@@ -47,6 +47,7 @@ await page.addInitScript(() => {
 	const size = (gl, target, width, height) => {
 		if (target !== gl.TEXTURE_2D) return;
 		live.set(gl.getParameter(gl.TEXTURE_BINDING_2D), `${width}x${height}`);
+		if (width === 4096 && height === 4096) counted.made++;
 		recount();
 	};
 	wrap("texStorage2D", (gl, [target, , , width, height]) =>
@@ -141,6 +142,9 @@ const result = await page.evaluate(async () => {
 		new Promise((r) => canvas.addEventListener(name, r, { once: true }));
 	const single = byForms.get("a") ?? byForms.get("b") ?? byForms.get("c");
 	await visit(single[0]);
+	const made = gpu.made;
+	await visit(single[1]);
+	const madeAgain = gpu.made - made;
 	const lost = event("webglcontextlost");
 	loss.loseContext();
 	await lost;
@@ -155,13 +159,14 @@ const result = await page.evaluate(async () => {
 	return {
 		boot,
 		visits,
+		madeAgain,
 		kinds: [...byForms].map(([forms, records]) => [forms, records.length]),
 		afterLoss: { onGpu: gpu.now, yards: yardMaps() },
 	};
 });
 await browser.close();
 
-const { boot, visits, kinds, afterLoss } = result;
+const { boot, visits, madeAgain, kinds, afterLoss } = result;
 console.log("systems by yard forms:", JSON.stringify(kinds));
 for (const v of visits)
 	console.log(
@@ -188,9 +193,17 @@ check(
 	"a jump never holds more than one system's lightmaps",
 	visits.every(
 		(v, i) =>
-			v.peak <= Math.max(v.forms.length, i ? visits[i - 1].forms.length : 3),
+			v.peak <=
+			Math.max(v.forms.length, (i ? visits[i - 1] : boot).forms.length),
 	),
 	visits.map((v) => v.peak).join(" "),
+);
+check(
+	"a jump between two systems with the same yard form keeps its lightmap",
+	visits.at(-1).forms === visits.at(-2).forms &&
+		visits.at(-1).system !== visits.at(-2).system &&
+		madeAgain === 0,
+	`yards "${visits.at(-2).forms}" then "${visits.at(-1).forms}": ${madeAgain} made again`,
 );
 check(
 	"every yard draws with its lightmap once it is there",

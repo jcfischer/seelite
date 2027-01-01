@@ -64,6 +64,16 @@ describe("streamedTexture", () => {
 	const turns = async () => {
 		for (let i = 0; i < 8; i++) await Promise.resolve();
 	};
+	const filled = async () => {
+		const bench = setup();
+		const { decode, streamer, sources } = bench;
+		streamer.attach(stubRenderer());
+		const filling = streamedTexture(decode, undefined, streamer, sources);
+		await turns();
+		streamer.step();
+		streamer.step();
+		return { ...bench, texture: await filling };
+	};
 
 	test("nothing is decoded before a renderer is attached", async () => {
 		const { made, decode, streamer, sources } = setup();
@@ -92,13 +102,7 @@ describe("streamedTexture", () => {
 	});
 
 	test("a filled texture closes its bitmap and comes back after a loss", async () => {
-		const { made, decode, streamer, sources } = setup();
-		streamer.attach(stubRenderer());
-		const filling = streamedTexture(decode, undefined, streamer, sources);
-		await turns();
-		streamer.step();
-		streamer.step();
-		const texture = await filling;
+		const { made, streamer, sources, texture } = await filled();
 		expect(isStreamedTexture(texture)).toBe(true);
 		expect(made[0].open).toBe(false);
 		await sources.restore();
@@ -108,13 +112,8 @@ describe("streamedTexture", () => {
 	});
 
 	test("a freed texture does not come back after a loss", async () => {
-		const { made, decode, streamer, sources } = setup();
-		streamer.attach(stubRenderer());
-		const filling = streamedTexture(decode, undefined, streamer, sources);
-		await turns();
-		streamer.step();
-		streamer.step();
-		(await filling).dispose();
+		const { made, streamer, sources, texture } = await filled();
+		texture.dispose();
 		await sources.restore();
 		await sources.settled();
 		expect(made.length).toBe(1);
@@ -122,13 +121,7 @@ describe("streamedTexture", () => {
 	});
 
 	test("a texture freed while it is filled again stops, and frees its bitmap", async () => {
-		const { made, decode, streamer, sources } = setup();
-		streamer.attach(stubRenderer());
-		const filling = streamedTexture(decode, undefined, streamer, sources);
-		await turns();
-		streamer.step();
-		streamer.step();
-		const texture = await filling;
+		const { made, streamer, sources, texture } = await filled();
 		await sources.restore();
 		await turns();
 		streamer.step();

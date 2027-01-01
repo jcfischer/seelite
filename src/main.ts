@@ -22,6 +22,7 @@ import {
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
 import { canvasTexture, gpuSources } from "./gpu-sources";
 import { mountPictureLine, PictureRestore } from "./picture-restore";
+import type { TextureLease } from "./held-textures";
 import { textureStreamer } from "./texture-stream";
 import { yardLightmaps } from "./yard-lightmaps";
 import {
@@ -7755,6 +7756,8 @@ class Game {
 		return models.wait(OUTPOST_MODELS);
 	}
 
+	private readonly incomingLights = new Set<TextureLease>();
+
 	/**
 	 * Rebuild every drawn station of `type` and `form` from its installed
 	 * model (the shipyards, node #818; the refineries, node #819; the outposts,
@@ -7787,11 +7790,13 @@ class Game {
 				continue;
 			const live = () => this.stationVisuals.get(body.id) === previous;
 			const built = buildStationMesh(station, body.color);
+			if (built.light) this.incomingLights.add(built.light);
 			built.root.name = body.id;
 			paintNameplates(built, this.nameOfStation(body.id));
 			await this.warmInteriorKit(built.root, live);
 			if (live()) await this.prewarmStationPrograms(built.root);
 			if (live()) await built.light?.ready;
+			if (built.light) this.incomingLights.delete(built.light);
 			if (!live()) {
 				built.dispose();
 				continue;
@@ -17293,6 +17298,7 @@ class Game {
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
 		this.stationActivity.detach();
+		for (const light of this.incomingLights) light.release();
 		for (const station of this.stationVisuals.values()) {
 			station.light?.release();
 			this.departed.push(() => station.dispose());

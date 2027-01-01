@@ -84,10 +84,6 @@ export class TextureStreamer {
 		});
 	}
 
-	get attached(): boolean {
-		return this.renderer !== null;
-	}
-
 	get pendingStrips(): number {
 		return this.jobs.reduce((n, job) => n + job.bands.length - job.next, 0);
 	}
