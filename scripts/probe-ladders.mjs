@@ -11,6 +11,7 @@
  * Every figure is read off the page's own modules (`/src/ladder.ts`), never
  * restated here. Every assertion about the glass reads rendered text.
  */
+import { clickYardOrder } from "./lib/await-yard.mjs";
 import { mkdirSync } from "node:fs";
 import {
 	bootedGame,
@@ -45,9 +46,7 @@ try {
 	});
 	await installViewPlacement(page);
 	await installViewFraming(page);
-	// Galaxy 0 of seed 42, system 1: a system with a shipyard, which is where
-	// the two shipyard-only gated items are sold.
-	await page.goto(gameUrl(origin, { seed: 42, system: 1 }), {
+	await page.goto(gameUrl(origin, { seed: 2 }), {
 		waitUntil: "load",
 	});
 	await bootedGame(page);
@@ -201,7 +200,7 @@ try {
 		"reaching the rung enables the selected purchase",
 		(await buy.count()) === 1,
 	);
-	await buy.click();
+	await clickYardOrder(page, buy);
 	check(
 		"purchase reaches the slot and leaves the displaced module in the hold",
 		await page.evaluate(async () => {
@@ -227,7 +226,10 @@ try {
 	});
 	await page.locator('[data-outfit-slot="h2"]').click();
 	await pulse.click();
-	await preview.locator('[data-live-station-action="buy-module"]').click();
+	await clickYardOrder(
+		page,
+		preview.locator('[data-live-station-action="buy-module"]'),
+	);
 	check(
 		"a second pulse fits the selected second hardpoint",
 		await page.evaluate(

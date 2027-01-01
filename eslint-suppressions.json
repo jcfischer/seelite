@@ -1056,7 +1056,7 @@
   },
   "scripts/probe-death.mjs": {
     "seelite/no-comments": {
-      "count": 70
+      "count": 60
     }
   },
   "scripts/probe-derelict.mjs": {
@@ -1200,7 +1200,7 @@
   },
   "scripts/probe-ladders.mjs": {
     "seelite/no-comments": {
-      "count": 17
+      "count": 15
     }
   },
   "scripts/probe-lane-wait.mjs": {

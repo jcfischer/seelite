@@ -250,8 +250,13 @@ const clues = (row: MissingShipmentRow) =>
 		channel ? [{ channel, source, atS, heardAtS: heardAtS ?? atS }] : [],
 	);
 
-function shortageNotice(world: WorldState, row: MissingShipmentRow): string {
+function destinationReport(
+	world: WorldState,
+	row: MissingShipmentRow,
+	route: string,
+): string {
 	const b = row.binding;
+	if (b.loadedAtS !== undefined) return route;
 	const short = Math.round(
 		readDeficit(
 			world.galaxies[b.galaxy].deficits,
@@ -260,9 +265,11 @@ function shortageNotice(world: WorldState, row: MissingShipmentRow): string {
 			world.gameTime / 60,
 		),
 	);
-	return short > 0
-		? `This market is short of ${b.good} by ${short} t.`
-		: `This market has since made up its ${b.good}.`;
+	const notice =
+		short > 0
+			? `This market is short of ${b.good} by ${short} t.`
+			: `This market has since made up its ${b.good}.`;
+	return `${route} ${notice}`;
 }
 
 /** What the pilot has heard, one lead for each incident still to search for. */
@@ -337,7 +344,7 @@ function leadFor(
 			source,
 			atS,
 		})),
-		report: atDestination ? `${route} ${shortageNotice(world, row)}` : null,
+		report: atDestination ? destinationReport(world, row, route) : null,
 	};
 }
 
