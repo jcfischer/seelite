@@ -50,7 +50,8 @@ export interface PreparedSky {
 }
 
 function keyOf(sky: SkyBakeParams): string {
-	return JSON.stringify({ haze: sky.haze, gas: sky.gas });
+	const params: Required<SkyBakeParams> = { haze: sky.haze, gas: sky.gas };
+	return JSON.stringify(params);
 }
 
 /** Bake `sky` now, for {@link takeSky} to hand over later. */
