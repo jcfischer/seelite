@@ -18,9 +18,4 @@
  *
  * @type {Map<string, string>} probe file → the issue that owns its red
  */
-export const QUARANTINED = new Map([
-	[
-		"probe-death.mjs",
-		"#1170 warning-paint acceptance pending: post-death boot timeout on main and repaired head",
-	],
-]);
+export const QUARANTINED = new Map([]);
