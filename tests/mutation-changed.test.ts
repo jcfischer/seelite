@@ -8,16 +8,20 @@ import {
 	contendedTimeoutFactor,
 	diskTree,
 	measureContention,
+	mergeShards,
 	moduleIndex,
 	mutableReason,
 	mutateWithin,
 	mutationBudget,
 	mutationConcurrency,
+	mutationJobs,
 	mutationShard,
 	quickestFirst,
 	quickTests,
+	readShardSummary,
+	runDirs,
 	runWithin,
-	shardFiles,
+	shardRanges,
 	spikeIgnorePatterns,
 	spikePaths,
 	strykerConfig,
@@ -521,30 +525,115 @@ test("one", () => expect(${passes}).toBe(true));`,
 		expect(budget).toBeGreaterThan(0);
 		expect(limit - budget).toBeGreaterThanOrEqual(4);
 	});
-	test("shards split the mutable files so each lands in exactly one", () => {
+	test("shards split the changed ranges so each lands in exactly one", () => {
 		expect(mutationShard(undefined)).toBeUndefined();
 		expect(mutationShard("2/4")).toEqual({ index: 2, total: 4 });
 		for (const value of ["", "0/4", "5/4", "1/0", "1.5/4", "a/b", "2"])
 			expect(() => mutationShard(value)).toThrow("MUTATION_SHARD");
-		const files = ["a", "b", "c", "d", "e"];
-		const even = () => 1;
-		const shards = [1, 2, 3, 4].map((index) =>
-			shardFiles(files, { index, total: 4 }, even),
-		);
-		expect(shards).toEqual([["a", "e"], ["b"], ["c"], ["d"]]);
-		expect(shardFiles(files, undefined, even)).toEqual(files);
-		const lines: Record<string, number> = { a: 10, b: 1, c: 1, d: 1, e: 9 };
-		const weighted = [1, 2].map((index) =>
-			shardFiles(files, { index, total: 2 }, (f) => lines[f]),
-		);
-		expect(weighted).toEqual([
-			["a", "c"],
-			["b", "d", "e"],
+		const span = (start: number, lines: number) => ({
+			start,
+			end: start + lines - 1,
+		});
+		const files = new Map([
+			["big", [span(1, 30), span(40, 2), span(50, 90), span(200, 30)]],
+			["a", [span(1, 3)]],
+			["b", [span(5, 1), span(9, 1)]],
 		]);
-		expect(weighted.flat().sort()).toEqual(files);
+		const flat = (m: ReadonlyMap<string, { start: number; end: number }[]>) =>
+			[...m].flatMap(([f, ranges]) =>
+				ranges.map((r) => `${f}:${r.start}-${r.end}`),
+			);
+		for (const total of [1, 2, 3, 4, 9]) {
+			const shards = Array.from({ length: total }, (_, i) =>
+				shardRanges(files, { index: i + 1, total }),
+			);
+			expect(shards.flatMap(flat).sort()).toEqual(flat(files).sort());
+		}
+		const halves = [1, 2].map((index) =>
+			flat(shardRanges(files, { index, total: 2 })),
+		);
+		expect(halves.map((h) => h.filter((r) => r.startsWith("big")))).toEqual([
+			["big:50-139"],
+			["big:1-30", "big:40-41", "big:200-229"],
+		]);
+		expect(shardRanges(files, undefined)).toEqual(files);
 	});
 
-	test("CI shards the job so a large diff's files mutate on separate runners", () => {
+	test("a diff too small to split keeps each file in one shard", () => {
+		const files = new Map([
+			[
+				"a",
+				[
+					{ start: 1, end: 5 },
+					{ start: 9, end: 12 },
+				],
+			],
+		]);
+		expect(shardRanges(files, { index: 1, total: 4 })).toEqual(files);
+		expect(shardRanges(files, { index: 2, total: 4 }).size).toBe(0);
+	});
+
+	test("local jobs fill the cores at the run's concurrency, and MUTATION_JOBS overrides", () => {
+		expect(mutationJobs(undefined, 4, 18)).toBe(4);
+		expect(mutationJobs(undefined, 4, 4)).toBe(1);
+		expect(mutationJobs(undefined, 4, 9)).toBe(2);
+		expect(mutationJobs(undefined, 1, 18)).toBe(4);
+		expect(mutationJobs(undefined, 16, 8)).toBe(1);
+		expect(mutationJobs("1", 4, 18)).toBe(1);
+		for (const value of ["", "0", "1.5", "x"])
+			expect(() => mutationJobs(value, 4, 18)).toThrow("MUTATION_JOBS");
+	});
+
+	test("merged shards keep survivors and runner failures, and a silent shard is red", () => {
+		const green = { checked: [], failures: [] };
+		expect(mergeShards([{ index: 1, status: 0, summary: green }]).code).toBe(0);
+		const survivor = "src/a.ts:1 BooleanLiteral";
+		const red = mergeShards([
+			{ index: 1, status: 1, summary: { checked: [], failures: [survivor] } },
+			{ index: 2, status: null },
+			{ index: 3, status: 1, summary: green },
+		]);
+		expect(red.code).toBe(1);
+		expect(red.failures).toEqual([
+			survivor,
+			"shard 2: runner failed (exit null)",
+			"shard 3: runner failed (exit 1)",
+		]);
+		expect(mergeShards([{ index: 1, status: 2 }]).code).toBe(2);
+		expect(mergeShards([{ index: 1, status: 0 }]).code).toBe(1);
+	});
+
+	test("a run's deleted directories come from the shard index, never from a path", () => {
+		const whole = {
+			outDir: "reports/mutation/changed",
+			tempDirName: ".stryker-tmp",
+		};
+		expect(runDirs(false, undefined)).toEqual(whole);
+		expect(runDirs(false, { index: 2 })).toEqual(whole);
+		expect(runDirs(true, undefined)).toEqual(whole);
+		expect(runDirs(true, { index: 2 })).toEqual({
+			outDir: "reports/mutation/changed/shard-2",
+			tempDirName: ".stryker-tmp/shard-2",
+		});
+	});
+
+	test("a half-written shard summary is a runner failure that keeps the other shards' results", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-summary-"));
+		const cut = join(dir, "cut.json");
+		writeFileSync(cut, '{"checked": [');
+		const survivor = "src/a.ts:1 BooleanLiteral";
+		const merged = mergeShards([
+			{ index: 1, status: 1, summary: { checked: [], failures: [survivor] } },
+			{ index: 2, status: null, summary: readShardSummary(cut) },
+		]);
+		expect(merged.failures).toEqual([
+			survivor,
+			"shard 2: runner failed (exit null)",
+		]);
+		expect(readShardSummary(join(dir, "missing.json"))).toBeUndefined();
+	});
+
+	test("CI shards the job so a large diff's ranges mutate on separate runners", () => {
 		const job = mutationJob().join("\n");
 		expect(job).toMatch(/fail-fast: false/);
 		const total = Number(/total: \[(\d+)\]/.exec(job)?.[1]);

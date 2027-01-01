@@ -26,6 +26,22 @@ uses `4`, one per runner vCPU; each worker runs tests in its own Stryker sandbox
 control exercises both surviving and killed mutants with two workers. Tests
 that reach resources outside their sandbox may still need a serial local run.
 
+## Shards
+
+A shard owns changed ranges, not files. A file holding more than its share of the
+changed lines is cut between ranges and never inside one, because Stryker drops a
+mutant that does not fit inside a single range. Each range lands in exactly one
+shard. Pieces go largest first to the shard where they cost least, counting the
+setup each file adds to a shard as extra lines.
+
+Without `MUTATION_SHARD` the run starts local shards as child processes, each with
+`MUTATION_CONCURRENCY` workers: as many as fit the cores at that concurrency, at
+most four. `MUTATION_JOBS` overrides the count, and `MUTATION_JOBS=1` runs one
+process. Each shard writes to `reports/mutation/changed/shard-<index>/` and
+prints its output when it ends; the top directory holds the merged `summary.json`
+and `index.html`. A shard that ends without a summary, or red without naming a
+failure, is reported as a runner failure.
+
 ## Eligibility and test selection
 
 `mutableReason` in `scripts/mutation-changed.ts` owns the include/exclude rule:
@@ -83,9 +99,7 @@ testing fails. A 45-minute job limit bounds cost; cancellation or timeout is an
 incomplete measurement, not a clean mutation result, so it blocks too.
 
 Node #1480 bounds the job by that limit. `MUTATION_SHARD` (`index/total`)
-deals the mutable files across six matrix jobs, heaviest changed-line count
-first to the least-loaded shard, so up to six changed files each get a runner
-of their own, and each job uploads
+deals the changed ranges across six matrix jobs, as [Shards](#shards) describes, and each job uploads
 `mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (40 in CI) stops the run
 before the job limit: Stryker is killed with its process group, and the file it
 was in and every file not started fail by name ("not covered, the mutation
