@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import { bootGuidedNewGame } from "./lib/destination-run.mjs";
+import { installDestinationHooks } from "./lib/destination-hooks.mjs";
+import {
+	flyOffer,
+	openBoard,
+	bootGuidedNewGame,
+} from "./lib/destination-run.mjs";
 import { publicUrl } from "./lib/game-url.mjs";
 import { clickYardOrder } from "./lib/await-yard.mjs";
 import {
@@ -39,10 +44,11 @@ async function resume(checkpoint) {
 			);
 			const save = industrialJourney()[key];
 			await g.save.backend.writeMany(
-				g.commanderBoot.attached(),
+				key,
 				["live", "lastDocked"],
 				g.save.serialize(save),
 			);
+			await g.save.backend.writeMeta({ active: key });
 		}
 	}, checkpoint);
 	await page.close();
@@ -63,19 +69,19 @@ async function resume(checkpoint) {
 async function state(label, expected) {
 	const got = await page.evaluate(async () => {
 		const g = window.__seelite;
-		const { accountOf, encodeAccount } = await import(
-			"/src/commodity-pools.ts"
+		const { pilotSnapshot } = await import(
+			"/scripts/lib/industrial-journey.ts"
 		);
-		return {
-			station: g.dockedStationContext().stationKey,
-			hull: g.playerHull.id,
-			cargo: g.commander.cargo,
-			cash: g.commander.credits,
-			account: encodeAccount(accountOf(g.commander)),
-			projects: g.commander.yardProjects ?? [],
-		};
+		return pilotSnapshot(
+			g.commander,
+			g.dockedStationContext().stationKey,
+			g.playerHull.id,
+		);
 	});
 	const { account, projects, ...summary } = got;
+	summary.mismatches = Object.keys(got).filter(
+		(k) => !isDeepStrictEqual(got[k], expected[k]),
+	);
 	check(label, isDeepStrictEqual(got, expected), summary);
 }
 const tab = (name) => page.locator(`[data-live-station-tab="${name}"]`).click();
@@ -110,7 +116,7 @@ try {
 		};
 	});
 	check(
-		"guided berth reserves a voyage before the pilot takes a project",
+		"the guided control pilot starts without a project or docking computer",
 		guided.firstDay === "guided" &&
 			guided.phase === "docked" &&
 			!guided.computerFitted &&
@@ -118,25 +124,49 @@ try {
 			!guidedState.projects,
 		guidedState,
 	);
+	await page.evaluate(installDestinationHooks);
+	const { step, offer } = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { LOCAL_RUN_ROW_ID } = await import("/src/jobs.ts");
+		const { firstDayStep } = await import("/src/first-day.ts");
+		const job = g
+			.requestsView()
+			.offers.find((row) => row.rowId === LOCAL_RUN_ROW_ID);
+		return {
+			step: firstDayStep(g.firstDayFacts()),
+			offer: job && {
+				id: job.id,
+				reportAt: job.reportAt.carrierKey,
+				rewardCr: job.rewardCr,
+			},
+		};
+	});
+	check(
+		"guided pilot sees the local run",
+		step === "take-work" && offer && (await openBoard(page)),
+		offer,
+	);
+	const receipt = await flyOffer(page, offer);
+	const stepAfter = await page.evaluate(async () => {
+		const { firstDayStep } = await import("/src/first-day.ts");
+		return firstDayStep(window.__seelite.firstDayFacts());
+	});
+	check(
+		"the first job pays the posted reward and advances the guided pilot to trade",
+		receipt.status === "completed" &&
+			receipt.paid === offer.rewardCr &&
+			stepAfter === "trade",
+		{ stepAfter, receipt },
+	);
 	const { trace, expected } = await page.evaluate(async () => {
-		const { industrialJourney } = await import(
+		const { industrialJourney, pilotSnapshot } = await import(
 			"/scripts/lib/industrial-journey.ts"
-		);
-		const { accountOf, encodeAccount } = await import(
-			"/src/commodity-pools.ts"
 		);
 		const { trace, ...saves } = industrialJourney();
 		const expected = {};
 		for (const [key, { commander }] of Object.entries(saves)) {
 			const { state } = commander;
-			expected[key] = {
-				station: commander.dockedAt,
-				hull: state.hull,
-				cargo: state.cargo,
-				cash: state.credits,
-				account: encodeAccount(accountOf(state)),
-				projects: state.yardProjects ?? [],
-			};
+			expected[key] = pilotSnapshot(state, commander.dockedAt, state.hull);
 		}
 		return { trace, expected };
 	});

@@ -1,4 +1,8 @@
-import { accountOf, displayAmount } from "../../src/commodity-pools";
+import {
+	accountOf,
+	displayAmount,
+	encodeAccount,
+} from "../../src/commodity-pools";
 import { money } from "../../src/exact-amount";
 import { readDeficit } from "../../src/deficits";
 import { stationMarketScreen } from "../../src/station-console";
@@ -9,6 +13,8 @@ import {
 	hullOffer,
 	shipyardScreen,
 	type StationAction,
+	type CommanderState,
+	type ConsoleInput,
 } from "../../src/station-commerce";
 import {
 	collectRefineryEnvelope,
@@ -17,7 +23,7 @@ import {
 } from "../../src/refinery-pricing";
 import { REFINERY_SECONDS_PER_TONNE } from "../../src/refinery";
 import { yardActionNamed, yardControls } from "../../src/yard-controls";
-import { yardUnits } from "../../src/yard-custody";
+import { encodeYardProjects, yardUnits } from "../../src/yard-custody";
 import { supplyChain } from "../measure-supply-step";
 import { freighterPilot } from "./commander-fixture";
 import { carrierKey } from "../../src/carrier-key";
@@ -38,7 +44,6 @@ import { yardCommerceEnvelope } from "../../src/holdings";
 import { hullReachFrom } from "../../src/hull-reach";
 import { rungsOf } from "../../src/ladder";
 import { marketStationOf } from "../../src/market";
-import type { ConsoleInput } from "../../src/station-commerce";
 
 const reload = (e: SaveEnvelope) =>
 	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
@@ -47,20 +52,25 @@ function check(ok: unknown, why: string): asserts ok {
 	if (!ok) throw Error("Industrial journey: " + why);
 }
 
-export function industrialJourney() {
-	const route = supplyChain(LIVE_INDUSTRY);
-	const {
-		start,
-		input,
-		source,
-		yard,
-		record,
-		galaxy,
-		contents,
-		stock,
-		sail,
-		beforeBatch,
-	} = route;
+const ore = "Metallic ore RICH";
+
+export function pilotSnapshot(
+	state: CommanderState,
+	station: string,
+	hull: string,
+) {
+	return {
+		station,
+		hull,
+		cargo: state.cargo,
+		cash: state.credits,
+		account: encodeAccount(accountOf(state)),
+		projects: encodeYardProjects(state.yardProjects ?? []),
+	};
+}
+
+function journeyPilot(route: ReturnType<typeof supplyChain>) {
+	const { input, source, yard, record, galaxy, contents, stock, sail } = route;
 	function consoleAt(e: SaveEnvelope): ConsoleInput {
 		const { world, commander } = e;
 		const stationKey = commander.dockedAt;
@@ -103,11 +113,6 @@ export function industrialJourney() {
 		check(line && line.unit === "t" && line.units > 0, "missing " + good);
 		return line.units;
 	}
-	const initial = newCommanderRecord("courier", { systemIndex: record.index });
-	initial.state.credits = 100000;
-	initial.dockedAt = input.voyage.from;
-	const pilot = reload({ world: start, commander: freighterPilot(initial) });
-	const ore = "Metallic ore RICH";
 	const ledger: { label: string; cash: number; delta: number }[] = [];
 	function post(e: SaveEnvelope, action: StationAction, delta = 0n) {
 		const result = reload(yardCommerceEnvelope(e, consoleAt(e), action));
@@ -155,14 +160,6 @@ export function industrialJourney() {
 		);
 		return result;
 	}
-	const bought = trade(trade(pilot, "Machinery", 1), ore, 10);
-
-	const missed = beforeBatch("missed", bought.world);
-	const docked = reload({
-		world: missed,
-		commander: { ...bought.commander, dockedAt: source },
-	});
-	const restored = trade(docked, "Machinery", -1);
 	function arrival(w: WorldState) {
 		const sentWorld = sail(w, yard);
 		const sent = load(sentWorld, yard, "Alloys");
@@ -218,16 +215,6 @@ export function industrialJourney() {
 	function press(e: SaveEnvelope, label: string) {
 		return post(e, buttonAt(e, label));
 	}
-	const first = refine(restored);
-	const shipment = arrival(first.world);
-	const firstDock = reload({
-		world: shipment.world,
-		commander: { ...first.commander, dockedAt: yard.voyage.to },
-	});
-	const initialDeposit = press(
-		press(firstDock, "START PROJECT · MINER"),
-		"DEPOSIT 8 t Alloys · MINER",
-	);
 	function ride(e: SaveEnvelope, step: typeof yard) {
 		check(
 			e.commander.dockedAt === step.voyage.from &&
@@ -240,14 +227,6 @@ export function industrialJourney() {
 			commander: { ...e.commander, dockedAt: step.voyage.to },
 		});
 	}
-	const second = refine(ride(trade(initialDeposit, ore, 10), route.back));
-	const secondDock = ride(second, route.resupply);
-	const deposited = press(secondDock, "DEPOSIT 8 t Alloys · MINER");
-	const loaded = trade(deposited, "Minerals", 15);
-	const switched = press(loaded, "CONFIRM FREIGHTER");
-	const room = trade(switched, "Minerals", -1);
-	const collect = buttonAt(room, "RECLAIM 1 t Alloys");
-	const reclaimed = post(room, collect);
 	function order(e: SaveEnvelope, useHold = true) {
 		const offer = hullOffer(consoleAt(e), "freighter", undefined, useHold);
 		check(offer.accepted, "hull unavailable " + offer.reason);
@@ -269,6 +248,71 @@ export function industrialJourney() {
 		);
 		return result.reason;
 	}
+
+	return {
+		consoleAt,
+		load,
+		trade,
+		post,
+		arrival,
+		refine,
+		buttonAt,
+		press,
+		ride,
+		order,
+		refusal,
+		ledger,
+	};
+}
+
+export function industrialJourney() {
+	const route = supplyChain(LIVE_INDUSTRY);
+
+	const { start, input, source, yard, record, contents, beforeBatch } = route;
+	const {
+		consoleAt,
+		load,
+		trade,
+		post,
+		arrival,
+		refine,
+		buttonAt,
+		press,
+		ride,
+		order,
+		refusal,
+		ledger,
+	} = journeyPilot(route);
+	const initial = newCommanderRecord("courier", { systemIndex: record.index });
+	initial.state.credits = 100000;
+	initial.dockedAt = input.voyage.from;
+	const pilot = reload({ world: start, commander: freighterPilot(initial) });
+	const bought = trade(trade(pilot, "Machinery", 1), ore, 10);
+
+	const missed = beforeBatch("missed", bought.world);
+	const docked = reload({
+		world: missed,
+		commander: { ...bought.commander, dockedAt: source },
+	});
+	const restored = trade(docked, "Machinery", -1);
+	const first = refine(restored);
+	const shipment = arrival(first.world);
+	const firstDock = reload({
+		world: shipment.world,
+		commander: { ...first.commander, dockedAt: yard.voyage.to },
+	});
+	const initialDeposit = press(
+		press(firstDock, "START PROJECT · MINER"),
+		"DEPOSIT 8 t Alloys · MINER",
+	);
+	const second = refine(ride(trade(initialDeposit, ore, 10), route.back));
+	const secondDock = ride(second, route.resupply);
+	const deposited = press(secondDock, "DEPOSIT 8 t Alloys · MINER");
+	const loaded = trade(deposited, "Minerals", 15);
+	const switched = press(loaded, "CONFIRM FREIGHTER");
+	const room = trade(switched, "Minerals", -1);
+	const collect = buttonAt(room, "RECLAIM 1 t Alloys");
+	const reclaimed = post(room, collect);
 	const purchased = order(reclaimed);
 	const finish = purchased.save;
 	const repeat = [
