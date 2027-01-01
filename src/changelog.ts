@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2027-01-01",
+		text: "The station screen no longer blinks out for a moment while you're docked.",
+		node: 1807,
+	},
+	{
+		date: "2027-01-01",
 		text: "The interceptor, freighter, explorer, tug and prospector now have the Courier's three-screen cockpit, and you can talk to ships and stations from all of them.",
 		node: 1716,
 	},
