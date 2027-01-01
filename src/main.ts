@@ -6787,8 +6787,7 @@ class Game {
 		// leak it silently.
 		this.environmentTarget?.dispose();
 		this.environmentTarget = null;
-		// A render target owns its texture; dispose that owner exactly once.
-		if (!this.nebulaTarget) this.environmentSource?.dispose();
+		this.environmentSource?.dispose();
 		this.nebulaTarget?.dispose();
 		this.nebulaTarget = null;
 		this.nebulaBakeStats = null;
