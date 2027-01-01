@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { cabinForHull, hullHasDeck } from "../src/cockpit-eye";
 import { CONTROLS } from "../src/controls-catalogue";
 import { instrumentPage, schematic } from "../src/courier-deck/instruments";
+import pinned from "./fixtures/deck-schematic-pin.json";
 import { HULL_IDS, type HullId, PURCHASABLE_HULL_IDS } from "../src/hull";
 
 /** https://github.com/jcfischer/seelite/issues/1716 */
@@ -70,6 +71,43 @@ describe("the Systems page belongs to the flown ship", () => {
 			for (const svg of drawn) expect(svg).toContain("#ffcc6a");
 		}
 	});
+});
+
+function roundedPolygons(svg: string) {
+	const drawn = [
+		...svg.matchAll(
+			/<polygon points="([^"]+)" fill="(#\w{6})" stroke="(#\w{6})" stroke-width="1\.4" stroke-linejoin="round"\/>/g,
+		),
+	];
+	expect(drawn.map(([polygon]) => polygon).join("")).toBe(svg);
+	return {
+		outlines: drawn.map(([, points]) =>
+			points
+				.split(" ")
+				.map((point) =>
+					point
+						.split(",")
+						.map((at) => Math.round(Number(at) * 1000) / 1000)
+						.join(","),
+				)
+				.join(" "),
+		),
+		fills: drawn.map(([, , fill]) => fill).join(" "),
+		strokes: drawn.map(([, , , stroke]) => stroke).join(" "),
+	};
+}
+
+describe("the approved Systems drawings", () => {
+	for (const hull of ["courier", ...others] as const)
+		for (const view of pinned[hull === "courier" ? "courier" : "neutral"])
+			test(`${hull} is drawn as approved at yaw ${view.yaw}, whichever part is lit`, () => {
+				for (const part of [0, 1, 2, 3])
+					expect(roundedPolygons(schematic(hull, view.yaw, part))).toEqual({
+						outlines: view.outlines,
+						fills: view.fills[part],
+						strokes: view.strokes[part],
+					});
+			});
 });
 
 test("no control is named after the Courier, because every deck hull prints the list", () => {

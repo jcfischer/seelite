@@ -3,6 +3,47 @@ import { C_KMS, AU_KM } from "../units";
 import type { CommandId } from "../commands";
 import type { HullId } from "../hull";
 type Loft = (rings: number[][], id: number) => void;
+function drawing(shape: (loft: Loft) => void, yaw: number, system: number) {
+	const faces: [number, string][] = [];
+	function project([x, y, z]: number[]) {
+		const u = x * Math.cos(yaw) + z * Math.sin(yaw),
+			v = z * Math.cos(yaw) - x * Math.sin(yaw);
+		return [330 + u * 1.25, 175 + v * 0.51 - y * 1.12, v + y * 0.4];
+	}
+	function loft(rings: number[][], id: number) {
+		const pts = rings.map(([z, x, w, b, t]) =>
+			[
+				[x - w, b, z],
+				[x + w, b, z],
+				[x + w * 0.84, t, z],
+				[x - w * 0.84, t, z],
+			].map(project),
+		);
+		function face(c: number[][], k: number) {
+			const colors =
+				id === system
+					? ["#483719", "#8b6424", "#74511c", "#4b3b20", "#916022"]
+					: ["#09221d", "#19493a", "#24634e", "#10382f", "#122f26"];
+			faces.push([
+				c.reduce((a, p) => a + p[2] / c.length, 0),
+				`<polygon points="${c.map((p) => p.slice(0, 2).join(",")).join(" ")}" fill="${colors[k]}" stroke="${id === system ? "#ffcc6a" : "#abf6d2"}" stroke-width="1.4" stroke-linejoin="round"/>`,
+			]);
+		}
+		face(pts[0], 0);
+		for (let n = 1; n < pts.length; n++)
+			for (let j = 0; j < 4; j++) {
+				const k = (j + 1) % 4;
+				face([pts[n - 1][j], pts[n - 1][k], pts[n][k], pts[n][j]], j);
+			}
+		face(pts[pts.length - 1], 4);
+	}
+	shape(loft);
+	const body = faces
+		.sort((a, b) => a[0] - b[0])
+		.map((f) => f[1])
+		.join("");
+	return body;
+}
 function courier(loft: Loft) {
 	loft(
 		[
@@ -70,45 +111,7 @@ function neutral(loft: Loft) {
 }
 const SHAPES: Partial<Record<HullId, (loft: Loft) => void>> = { courier };
 export function schematic(hull: HullId, yaw: number, system: number) {
-	const faces: [number, string][] = [];
-	function project([x, y, z]: number[]) {
-		const u = x * Math.cos(yaw) + z * Math.sin(yaw),
-			v = z * Math.cos(yaw) - x * Math.sin(yaw);
-		return [330 + u * 1.25, 175 + v * 0.51 - y * 1.12, v + y * 0.4];
-	}
-	function loft(rings: number[][], id: number) {
-		const pts = rings.map(([z, x, w, b, t]) =>
-			[
-				[x - w, b, z],
-				[x + w, b, z],
-				[x + w * 0.84, t, z],
-				[x - w * 0.84, t, z],
-			].map(project),
-		);
-		function face(c: number[][], k: number) {
-			const colors =
-				id === system
-					? ["#483719", "#8b6424", "#74511c", "#4b3b20", "#916022"]
-					: ["#09221d", "#19493a", "#24634e", "#10382f", "#122f26"];
-			faces.push([
-				c.reduce((a, p) => a + p[2] / c.length, 0),
-				`<polygon points="${c.map((p) => p.slice(0, 2).join(",")).join(" ")}" fill="${colors[k]}" stroke="${id === system ? "#ffcc6a" : "#abf6d2"}" stroke-width="1.4" stroke-linejoin="round"/>`,
-			]);
-		}
-		face(pts[0], 0);
-		for (let n = 1; n < pts.length; n++)
-			for (let j = 0; j < 4; j++) {
-				const k = (j + 1) % 4;
-				face([pts[n - 1][j], pts[n - 1][k], pts[n][k], pts[n][j]], j);
-			}
-		face(pts[pts.length - 1], 4);
-	}
-	(SHAPES[hull] ?? neutral)(loft);
-	const body = faces
-		.sort((a, b) => a[0] - b[0])
-		.map((f) => f[1])
-		.join("");
-	return body;
+	return drawing(SHAPES[hull] ?? neutral, yaw, system);
 }
 export const dials = [
 	["exponent", "Curve exponent"],
