@@ -35,6 +35,8 @@ function dockedGame(commerceWorld: WorldState, stationKey: string) {
 			"dockedStationContext",
 			"ensureTrafficActors",
 			"freightPending",
+			"settleDockedFreight",
+			"settleFreight",
 			"stepDockPhase",
 			"updateTrafficAuthority",
 		],
@@ -130,6 +132,7 @@ test("the station screen stays when more freighters depart at once than one batc
 	];
 	game.updateTrafficAuthority();
 	let waiting = departures;
+	let dispatched = 0;
 	game.traffic.advance = () => {
 		game.commerceWorld = dispatchFreight(
 			game.commerceWorld,
@@ -138,10 +141,9 @@ test("the station screen stays when more freighters depart at once than one batc
 			waiting,
 		).world;
 		waiting = [];
+		dispatched = game.commerceWorld.galaxies[0].freight.loads.length;
 	};
 	step(game, 0.1);
-	expect(game.commerceWorld.galaxies[0].freight.loads.length).toBeGreaterThan(
-		FREIGHT_BATCH,
-	);
+	expect(dispatched).toBeGreaterThan(FREIGHT_BATCH);
 	expect(game.dockedStationContext()).not.toBeNull();
 });

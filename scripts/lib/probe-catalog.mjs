@@ -1282,6 +1282,11 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-docked-screen.mjs",
+			"Docks and steps the game while freighters come and go, and checks that the station screen is there after every step and that a focused tab keeps its focus.",
+			["station console", "docked", "freight", "keyboard focus"],
+		),
+		entry(
 			"probe-refinery-quote.mjs",
 			"Boots the Longwall, docks at a refinery through a real clearance with ore aboard, and checks REVIEW QUOTE is enabled with no reason shown and that pressing it shows the quote.",
 			["refinery", "quote", "clearance dock", "disabled reason"],

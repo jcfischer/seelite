@@ -34,6 +34,7 @@ function clock(world: WorldState, now = end) {
 	const game = gameWith([
 		"worldAtClock",
 		"freightPending",
+		"settleFreight",
 		"advanceShipmentClock",
 		"updateTrafficAuthority",
 		"dockedStationContext",
