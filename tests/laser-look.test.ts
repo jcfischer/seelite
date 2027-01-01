@@ -36,6 +36,16 @@ describe("the combat laser's light", () => {
 		expect(laserLight(1, cyclesToFarEnd + 0.25)).toBeCloseTo(0.35, 9);
 	});
 
+	test("one point on the beam dims by half within a pulse period, so one snapshot can miss it", () => {
+		const overOnePeriod = steps.map((k) =>
+			laserLight(0.75, laserPhase(k / LASER_LOOK.pulseHz)),
+		);
+		expect(Math.min(...overOnePeriod) / Math.max(...overOnePeriod)).toBeCloseTo(
+			LASER_LOOK.pulseFloor,
+			3,
+		);
+	});
+
 	test("the cockpit's shader gives the same light as the chase canvas", () => {
 		const js = LASER_LIGHT_GLSL.replace(
 			"float laserLight(float s, float phase) {",
