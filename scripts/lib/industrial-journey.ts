@@ -367,7 +367,6 @@ export function industrialJourney() {
 		switched,
 		reclaimed,
 		finish,
-		repeat,
 		plain,
 	};
 }

@@ -2,7 +2,10 @@ import { PROBE_ROOTS } from "../scripts/lib/probe-contract-roots.mjs";
 import { accountOf } from "../src/commodity-pools";
 import { yardUnits } from "../src/yard-custody";
 import { expect, test } from "bun:test";
-import { industrialJourney } from "../scripts/lib/industrial-journey";
+import {
+	industrialJourney,
+	pilotSnapshot,
+} from "../scripts/lib/industrial-journey";
 
 test("a lost RIORON load costs BEEDGE three tonnes until the pilot supplies BIEDTIGE", () => {
 	const { trace } = industrialJourney();
@@ -21,7 +24,7 @@ test("two saved refinery jobs fund one yard order with an exact return", () => {
 	expect(finish.commander.state.yardProjects).toBeUndefined();
 });
 test("surplus and purchase retain the exact basis, refuse repeats and never pay twice", () => {
-	const { firstDock, secondDock, switched, reclaimed, finish, repeat, plain } =
+	const { firstDock, secondDock, switched, reclaimed, finish, plain } =
 		industrialJourney();
 	expect(switched.commander.state.cargo).toEqual({ Alloys: 5, Minerals: 15 });
 	const cost = (e: typeof finish): bigint =>
@@ -35,7 +38,6 @@ test("surplus and purchase retain the exact basis, refuse repeats and never pay 
 	expect(cost(reclaimed)).toBe(cost(switched) + p.reclaimable.Alloys!.cost);
 	expect(cost(finish)).toBe(cost(reclaimed));
 	expect(finish.commander.state.credits).toBeCloseTo(51499.22);
-	expect(repeat).toEqual(["invalid-quantity", "hull-owned"]);
 	expect(plain.commander.state.hull).toBe("freighter");
 	expect(plain.commander.state.cargo).toEqual(firstDock.commander.state.cargo);
 	expect(plain.commander.state.yardProjects).toBeUndefined();
@@ -45,4 +47,16 @@ test("the industrial browser journey owns the pilot, refinery and settlement con
 	expect(roots).toContain("scripts/lib/industrial-journey.ts");
 	expect(roots).toContain("src/refinery-desk.ts");
 	expect(roots).toContain("src/station-commit.ts");
+});
+test("each recorded checkpoint has a pilot the browser can compare", () => {
+	const { trace, ...saves } = industrialJourney();
+	for (const { commander } of Object.values(saves)) {
+		const snapshot = pilotSnapshot(
+			commander.state,
+			commander.dockedAt!,
+			commander.state.hull,
+		);
+		expect(snapshot.station).toBeTruthy();
+	}
+	expect(trace.repeat).toEqual(["invalid-quantity", "hull-owned"]);
 });
