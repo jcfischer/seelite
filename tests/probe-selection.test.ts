@@ -38,6 +38,17 @@ const probabilities = (overrides: Record<string, number> = {}) =>
 	);
 
 describe("the probe catalog", () => {
+	test.each(["probe-save.mjs", "probe-save-storage.mjs"])(
+		"the runner can select %s alone",
+		(file) => {
+			const selection = resolveOnly(
+				parseArgs(["--only", file]),
+				{},
+				discovered,
+			);
+			expect(selection).toMatchObject({ probes: [file] });
+		},
+	);
 	test("describes every gating probe the runner discovers, exactly once", () => {
 		expect(PROBE_CATALOG.map(({ file }) => file)).toEqual(discovered);
 		expect(new Set(PROBE_CATALOG.map(({ id }) => id)).size).toBe(

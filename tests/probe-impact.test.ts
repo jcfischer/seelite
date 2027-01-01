@@ -36,6 +36,32 @@ const impact = (paths: string[], before = sources, after = sources) =>
 	selectImpact(paths, { before, after }, inventory);
 
 describe("production contract ownership", () => {
+	test.each(["src/save-store.ts", "src/save-envelope.ts"])(
+		"%s selects both standalone save contracts",
+		(path) => {
+			const selected = impact([path]).probes;
+			for (const probe of ["probe-save.mjs", "probe-save-storage.mjs"]) {
+				expect(PROBE_ROOTS[probe]).toContain(path);
+				expect(selected).toContain(probe);
+			}
+		},
+	);
+	test("editing the shared save probe setup selects both halves", () => {
+		const selected = impact(["scripts/lib/save-probe.mjs"]).probes;
+		expect(selected).toEqual(
+			[...SMOKE_PROBES, "probe-save.mjs", "probe-save-storage.mjs"].sort(),
+		);
+	});
+	test("the save halves keep their scenario-specific owners", () => {
+		for (const path of [
+			"src/yard-custody.ts",
+			"src/yard-controls.ts",
+			"src/freighter-incident.ts",
+		])
+			expect(PROBE_ROOTS["probe-save-storage.mjs"]).toContain(path);
+		for (const path of ["src/market.ts", "src/docking.ts", "src/save-badge.ts"])
+			expect(PROBE_ROOTS["probe-save.mjs"]).toContain(path);
+	});
 	test.each([
 		"src/missing-shipment-hold.ts",
 		"src/deficits.ts",
@@ -346,7 +372,7 @@ describe("production contract ownership", () => {
 			"probe-station-route-traffic.mjs",
 			"probe-system-sweep.mjs",
 			"probe-outfitting.mjs",
-			"probe-save.mjs",
+			"probe-save-storage.mjs",
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...observers]));
 	});

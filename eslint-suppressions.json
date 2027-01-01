@@ -1432,7 +1432,7 @@
   },
   "scripts/probe-save.mjs": {
     "seelite/no-comments": {
-      "count": 274
+      "count": 227
     }
   },
   "scripts/probe-shipyard.mjs": {
