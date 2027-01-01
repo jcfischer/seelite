@@ -13,6 +13,7 @@ import {
 	type Rehearsal,
 	type RouteAsk,
 	SEARCH_RATE,
+	STOP_SPEED_KMS,
 	clears,
 	stationDrum,
 	within,
@@ -357,6 +358,19 @@ describe("inside the drum", () => {
 		expect(log).toHaveLength(3);
 	});
 
+	test("at the stopped-speed limit it searches, and above it an unsafe curve keeps braking", () => {
+		const stopped = rehearsals(() => lost);
+		new ApproachRoute().leg(
+			inHere({ rehearse: stopped.rehearse, vRel: v3(STOP_SPEED_KMS) }),
+		);
+		expect(stopped.log).toHaveLength(PER_TICK);
+		const moving = rehearsals(() => lost);
+		new ApproachRoute().leg(
+			inHere({ rehearse: moving.rehearse, vRel: v3(STOP_SPEED_KMS * 1.01) }),
+		);
+		expect(moving.log).toHaveLength(1);
+	});
+
 	test("an exhausted search keeps braking a ship that is still moving", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
@@ -572,6 +586,17 @@ describe("engaged at speed", () => {
 
 	test("a course that stops short of it does not", () => {
 		near(new ApproachRoute().leg(inward(TO_DRUM_KMS - 0.01))?.aim, RIM);
+	});
+
+	test("a new engage can fly a clear curve after the previous engage had to stop", () => {
+		const route = new ApproachRoute();
+		const unsafe = rehearsals(() => lost);
+		route.leg(inward(1, { rehearse: unsafe.rehearse }));
+		expect(route.braking).toBe(true);
+		route.reset();
+		const clear = flown();
+		near(route.leg(inward(1, { rehearse: clear.rehearse }))?.aim, ENTRY);
+		expect(route.braking).toBe(false);
 	});
 
 	const VIEW = v3(3, 0, -0.5);

@@ -50,7 +50,10 @@ change (`red.log`), then passed. It holds both the stopping witness and the
 computer's dock. The braking-authority rows fly every dockable hull, both
 velocity signs, small and large components, at 1/120, 0.05 and 0.1 s steps.
 They compare the velocity removed to each axis's physical authority and check
-that it never overshoots. A caged moving ship test holds refusal only after
+that it never overshoots. An unequal-drive fixture halves the retro vents'
+shares and their authority, and holds one-step stopping in both directions.
+Separate route rows hold the exact stopped-speed boundary and a fresh engage
+after braking. A caged moving ship test holds refusal only after
 stopping; `tests/computer-braking-game.test.ts` checks that the game passes the
 direct demand, its assist mode and its accelerating frame to the world step.
 No new test asserts a wall-clock duration.
@@ -101,12 +104,14 @@ so maximum braking alone does not guarantee lower damage.
 Evidence lives outside the repository in `seelite-looks/1786/` beside the
 original `seelite-looks/1538/` measurements:
 
-- `before-neutral.jsonl`, `after-direct.jsonl`: keyed flight outcomes, times,
+- `before-neutral.jsonl`, `after-final.jsonl`: keyed flight outcomes, times,
   refusal speeds and damage; one row per start, in the same order.
+  The final file equals `after-direct.jsonl` byte for byte after expressing
+  axial braking as separate main and retro contributions.
 - `base-approach-route.ts`, `base-docking-computer.ts`: the base source, with
   imports pointed at this checkout and the base route respectively. Their
   rehearsal, hull physics and collision modules are unchanged by this node.
-- `comparison-final.log`, `comparison.json`: run-by-run comparison, including
+- `comparison-final-head.log`, `comparison.json`: run-by-run comparison, including
   all residual contacts.
 - `red.log`, `direct-braking-test.log`, `focused-third.log`,
   `focused-braking.log`, `route-final.log`: regression and focused verification.
@@ -127,9 +132,17 @@ not nearer starts, arbitrary velocities, damaged vents, or every seeded plan.
 
 - Deep docking model: all four profiles passed (`docking-model.log`). The
   session and clearance transitions are unchanged; braking retains the
-  existing engaged state until a stopped refusal.
+  existing engaged state until a stopped refusal. The final source also
+  passed all three unit profiles (`docking-model-final.log`).
+- The one full headless run passed 13,228 tests across 774 files
+  (`final-tests.log`). After mutation coverage was tightened and the axial
+  demand was rewritten algebraically, all 89 focused checks passed
+  (`mutation-coverage-tests.log`) and the entire paired sweep was flown again
+  with byte-identical results.
 - Build, TypeScript, formatting and lint passed (`build.log`,
   `typecheck-final.log`, `format.log`, `lint.log`, `lint-comments.log`).
+  The final source passed build, formatting and lint again (`build-final.log`,
+  `format-final.log`, `lint-comments-final.log`).
 - Two focused hardware browser probes passed: docking and docking traffic,
   2/2 in 331 seconds (`probe-docking.log`, `probe-runner.log`). The diagnostic
   selector reports shared runtime impact through Game. This manual filtered

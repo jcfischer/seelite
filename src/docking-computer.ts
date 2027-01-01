@@ -182,10 +182,11 @@ export function brakingDemand({
 }: Pick<ComputerFlightInput, "pose" | "perf" | "dt">): LinearDemand {
 	if (dt <= 0) return { surge: 0, sway: 0, heave: 0 };
 	const along = dot(pose.vRel, pose.nose);
-	const surgeAuthority = along > 0 ? perf.retroKms2 : perf.thrustKms2;
+	const mainDemand = Math.max(0, -along) / (perf.thrustKms2 * dt);
+	const retroDemand = Math.max(0, along) / (perf.retroKms2 * dt);
 	const right = cross(pose.nose, pose.up);
 	return {
-		surge: -along / (surgeAuthority * dt),
+		surge: mainDemand - retroDemand,
 		sway: -dot(pose.vRel, right) / (perf.strafeKms2 * dt),
 		heave: -dot(pose.vRel, pose.up) / (perf.strafeKms2 * dt),
 	};

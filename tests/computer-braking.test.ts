@@ -112,3 +112,38 @@ test.each([...DOCKABLE_HULL_IDS])(
 		).toEqual({ surge: 0, sway: 0, heave: 0 });
 	},
 );
+
+test("unequal main and retro drives stop either direction without reversing it", () => {
+	const stock = flightPerformance("explorer");
+	const retro = new Set(stock.axisSlots.surge.minus);
+	const perf = {
+		...stock,
+		retroKms2: stock.retroKms2 / 2,
+		vents: stock.vents.map((vent) =>
+			retro.has(vent.slot) ? { ...vent, share: vent.share / 2 } : vent,
+		),
+	};
+	const nose = v3(0, 0, -1);
+	const up = v3(0, 1, 0);
+	const dt = 0.05;
+	for (const kms of [-0.01, 0, 0.01]) {
+		const ship = { pos: v3(), vel: scale(nose, kms) };
+		const demand = brakingDemand({
+			pose: { rel: v3(), vRel: ship.vel, nose, up },
+			perf,
+			dt,
+		});
+		stepHull(
+			ship,
+			{ nose, up, rates: { pitch: 0, yaw: 0, roll: 0 } },
+			{
+				stick: { pitch: 0, yaw: 0, roll: 0 },
+				turnAssist: true,
+				translation: { demand, assist: false },
+			},
+			dt,
+			perf,
+		);
+		expect(length(ship.vel)).toBeLessThan(1e-12);
+	}
+});
