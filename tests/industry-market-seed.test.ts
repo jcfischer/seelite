@@ -1,0 +1,144 @@
+import { expect, test } from "bun:test";
+import { carrierKey } from "../src/carrier-key";
+import { readDeficit, recordTrade } from "../src/deficits";
+import { freightSnapshot, planFreight } from "../src/freight-plan";
+import { generateGalaxy } from "../src/galaxy";
+import { dispatchFreight, LIVE_INDUSTRY } from "../src/load-freight";
+import { marketStationOf, MARKET_PERIOD_MIN } from "../src/market";
+import { refineryInputs } from "../src/refinery-output";
+import { newCommanderRecord } from "../src/save-envelope";
+import { stationMarketScreen } from "../src/station-console";
+import { generateContents } from "../src/system";
+import {
+	advanceTo,
+	freightStockNow,
+	newWorld,
+	parseWorld,
+	serializeWorld,
+	shipmentSearch,
+	type WorldState,
+} from "../src/world-state";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { chooseShipment } from "../src/late-departure";
+import { freightVoyage } from "./helpers/freight-voyage";
+import { gameWith } from "./lib/game-methods";
+
+function consoleAt(world: WorldState, galaxy = 0, system = 2) {
+	const record = generateGalaxy(world.seed, galaxy).systems[system];
+	const station = generateContents(record).stations.find((s) => s.type === "trade")!;
+	const key = carrierKey(system, station.localCarrierId);
+	const saved = newCommanderRecord("courier");
+	const game = gameWith(["dockedStationContext"], {
+		stationOf: () => station,
+		marketStationOf,
+	});
+	Object.assign(game, {
+		world: { seed: world.seed, gameTime: world.gameTime, system: { record } },
+		commerceWorld: world,
+		dock: { phase: "docked", stationId: station.id },
+		freightPending: () => false,
+		stationKey: () => key,
+	});
+	const context = game.dockedStationContext();
+	const env = context.envelope;
+	const deficits = env.freight?.stockDeficits ?? env.deficits;
+	const rows = stationMarketScreen({
+		station: context.market,
+		economy: context.economy,
+		displayTL: record.displayTL,
+		gameTimeMin: context.gameTimeMin,
+		cargo: saved.state.cargo,
+		holdT: 20,
+		deficitOf: (good) => readDeficit(env.deficits, key, good, world.gameTime / 60),
+		stockDeficitOf: (good) => readDeficit(deficits, key, good, world.gameTime / 60),
+		stockMovements: env.freight?.stations[key]?.goods,
+	});
+	return { record, station, key, rows, deficits };
+}
+
+function marked() {
+	const f = freightVoyage();
+	const world = structuredClone(f.before);
+	world.galaxies[0].deficits = recordTrade({}, f.voyage.from, {
+		goodName: "Machinery", units: 2, gameTimeMin: world.gameTime / 60, holdT: 20,
+	});
+	return { ...f, world: parseWorld(serializeWorld(world)) };
+}
+
+test("the saved two-tonne deficit leaves three tonnes in the console, planner and refinery reader", () => {
+	const { world, record, voyage, galaxy } = marked();
+	const visible = consoleAt(world);
+	const row = visible.rows.find((r) => r.commodity.name === "Machinery")!;
+	expect(row.quantity).toBe(3);
+	const stock = freightStockNow(world, record).ports[voyage.from].goods.Machinery.stock;
+	expect(stock).toBe(3);
+	expect(refineryInputs({ seed: world.seed, record }, voyage.from, visible.deficits, world.gameTime, { goods: {} }).Machinery).toBe(3);
+	const launched = dispatchFreight(world, galaxy, LIVE_INDUSTRY, [voyage]);
+	const loaded = launched.committed[0].manifest.find((l) => l.good === "Machinery")!.tonnes;
+	expect(loaded).toBe(3);
+	expect(consoleAt(launched.world).rows.find((r) => r.commodity.name === "Machinery")!.quantity).toBe(0);
+	expect(dispatchFreight(launched.world, galaxy, LIVE_INDUSTRY, [voyage]).world).toEqual(launched.world);
+});
+
+test("the rejected record-seed control still exposes the second draw", () => {
+	const { world, record, voyage } = marked();
+	const wrong = freightSnapshot({ seed: record.seed, records: [record], deficits: world.galaxies[0].deficits, atS: world.gameTime });
+	expect(wrong.ports[voyage.from].goods.Machinery.stock).toBe(8);
+	expect(wrong.ports[voyage.from].goods.Machinery.stock).not.toBe(consoleAt(world).rows.find((r) => r.commodity.name === "Machinery")!.quantity);
+});
+
+test("a partial hold leaves the exact residual and an empty shelf refuses Machinery", () => {
+	const { world, record, voyage, galaxy } = marked();
+	const partial = dispatchFreight(world, galaxy, LIVE_INDUSTRY, [{ ...voyage, holdT: 2, legacy: [] }]);
+	expect(partial.committed[0].manifest).toContainEqual({ good: "Machinery", tonnes: 2 });
+	expect(freightStockNow(partial.world, record).ports[voyage.from].goods.Machinery.stock).toBe(1);
+	expect(consoleAt(partial.world).rows.find((r) => r.commodity.name === "Machinery")!.quantity).toBe(1);
+	const snapshot = freightStockNow(world, record);
+	for (const port of Object.values(snapshot.ports))
+		for (const good of Object.values(port.goods)) good.stock = 0;
+	const refused = planFreight({ ...snapshot, atS: world.gameTime - 1 }, [{ ...voyage, legacy: [] }])[0];
+	expect(refused.manifest).toEqual([]);
+	expect(refused.skipped).toBe("no-stock");
+});
+
+test("world seed survives distant systems, galaxy namespaces, an epoch, recovery and reload", () => {
+	const f = marked();
+	let world = dispatchFreight(f.world, f.galaxy, LIVE_INDUSTRY, [f.voyage]).world;
+	world = parseWorld(serializeWorld(advanceTo(world, world.gameTime + MARKET_PERIOD_MIN * 60 * 2)));
+	for (const [galaxy, system] of [[0, 2], [0, 59], [3, 2]]) {
+		const { record, key, rows, deficits } = consoleAt(world, galaxy, system);
+		const snapshot = freightStockNow(world, record);
+		const available = refineryInputs({ seed: world.seed, record }, key, deficits, world.gameTime, world.galaxies[galaxy].freight?.stations[key] ?? { goods: {} });
+		for (const name of Object.keys(available)) {
+			const quantity = rows.find((r) => r.commodity.name === name)!.quantity!;
+			expect(snapshot.ports[key].goods[name].stock).toBe(quantity);
+			expect(available[name]).toBe(quantity);
+		}
+	}
+	expect(world.galaxies[3].freight).toBeUndefined();
+});
+
+test("a refinery market cache distinguishes quote worlds even with the same system record", () => {
+	const { world, record, voyage } = marked();
+	const input = (seed: number) => refineryInputs({ seed, record }, voyage.from, world.galaxies[0].deficits, world.gameTime, { goods: {} });
+	expect(input(world.seed).Machinery).toBe(3);
+	expect(input(record.seed).Machinery).toBe(8);
+	expect(input(world.seed).Machinery).toBe(3);
+});
+
+test("the module worker receives the same stock as the docked console", async () => {
+	const { world, record } = marked();
+	const actors = buildHaulerPlans(generateGalaxy(world.seed, 0), record.index, (i) => generateContents(generateGalaxy(world.seed, 0).systems[i])).map((p) => p.actor);
+	const input = shipmentSearch(world, record, actors, LIVE_INDUSTRY)!;
+	expect(input).not.toBeNull();
+	expect(input.freight!.ports[consoleAt(world).key].goods.Machinery.stock).toBe(3);
+	const worker = new Worker(new URL("../src/missing-shipment.worker.ts", import.meta.url).href);
+	try {
+		const result = await new Promise((resolve, reject) => {
+			worker.onmessage = (e) => resolve(e.data);
+			worker.onerror = reject;
+			worker.postMessage(input);
+		});
+		expect(result).toEqual(chooseShipment(input));
+	} finally { worker.terminate(); }
+});
