@@ -297,9 +297,10 @@ describe("production contract ownership", () => {
 			"probe-refinery-quote.mjs",
 			"probe-refinery-collection.mjs",
 			"probe-mining-release.mjs",
+			"probe-industrial-journey.mjs",
 		])
 			expect(selected).toContain(probe);
-		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 5);
 	});
 	test("the station commits, moved out of Game, select exactly the refinery, request and handover contracts and smoke (node #1598)", () => {
 		const selected = impact(["src/station-commit.ts"]).probes!;
@@ -307,6 +308,7 @@ describe("production contract ownership", () => {
 			"probe-refinery-jobs.mjs",
 			"probe-refinery-collection.mjs",
 			"probe-mining-release.mjs",
+			"probe-industrial-journey.mjs",
 			"probe-requests.mjs",
 			"probe-missing-freighter.mjs",
 		];

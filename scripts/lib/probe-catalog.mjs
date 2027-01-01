@@ -24,6 +24,17 @@ export const PROBE_CATALOG = Object.freeze(
 			["star glow", "bloom", "square halo", "stage comparison"],
 		),
 		entry(
+			"probe-industrial-journey.mjs",
+			"Compares a lost and delivered Machinery shipment, resupplies a refinery and follows two recorded Alloys deliveries through a yard switch, reclaim, purchase and reload.",
+			[
+				"industrial journey",
+				"freight",
+				"refinery",
+				"shipyard",
+				"material basis",
+			],
+		),
+		entry(
 			"probe-missing-freighter.mjs",
 			"Starts a guided commander, follows the overdue shipment through its market, request, radio and sweep leads, approaches and scoops its independent recoveries, and reloads before and after settlement; a second flight leaves evidence unresolved; one exported pre-incident checkpoint is then flown twice, fighting off the attack and following up the unanswered loss.",
 			[
