@@ -86,6 +86,12 @@ const result = await page.evaluate(async () => {
 		);
 		await frames(10);
 	};
+	const lowAndBack = async () => {
+		for (const quality of ["low", "high"]) {
+			g.settings.set("quality", quality);
+			await settled();
+		}
+	};
 	const small = document.createElement("canvas");
 	small.width = 90;
 	small.height = 62;
@@ -117,17 +123,16 @@ const result = await page.evaluate(async () => {
 		read("jump");
 	}
 	g.performJump(others[3]);
-	while (!g.nebulaPending) await frames(1);
+	const deadline = performance.now() + 30000;
+	while (!g.nebulaPending) {
+		if (performance.now() > deadline)
+			throw new Error("the nebula bake never started after a jump");
+		await frames(1);
+	}
 	await frames(3);
-	g.settings.set("quality", "low");
-	await settled();
-	g.settings.set("quality", "high");
-	await settled();
+	await lowAndBack();
 	read("quality changed during the bake");
-	g.settings.set("quality", "low");
-	await settled();
-	g.settings.set("quality", "high");
-	await settled();
+	await lowAndBack();
 	read("quality changed after the bake");
 	const canvas = g.renderer.domElement;
 	const loss = gl.getExtension("WEBGL_lose_context");
