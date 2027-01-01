@@ -72,7 +72,7 @@ describe("the boot's throat rays", () => {
 		for (let i = 0; i < 300; i++) {
 			const dir =
 				i % 2
-					? axes[i % 6]
+					? axes[Math.floor(i / 2) % 6]
 					: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5);
 			dir.normalize();
 			const from = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5)
@@ -90,6 +90,28 @@ describe("the boot's throat rays", () => {
 		}
 		expect(hits).toBeGreaterThan(50);
 		expect(handed).toBeLessThan((triangles(meshes) * rays) / 10);
+	});
+
+	test("read no vertex of a mesh whose bounding sphere they miss", () => {
+		const mesh = new THREE.Mesh(
+			new THREE.BoxGeometry(1, 1, 1),
+			new THREE.MeshBasicMaterial(),
+		);
+		mesh.updateMatrixWorld(true);
+		mesh.geometry.computeBoundingSphere();
+		const position = mesh.geometry.getAttribute("position");
+		const getX = position.getX.bind(position);
+		let reads = 0;
+		position.getX = (i: number) => {
+			reads++;
+			return getX(i);
+		};
+		const away = new THREE.Ray(
+			new THREE.Vector3(0, 0, 5),
+			new THREE.Vector3(0, 0, 1),
+		);
+		expect(reachableSurface(away, [mesh])).toEqual([]);
+		expect(reads).toBe(0);
 	});
 });
 

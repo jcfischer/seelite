@@ -56,12 +56,14 @@ const reachable = (ray: THREE.Ray, mesh: THREE.Mesh): THREE.Mesh | null => {
 	const local = ray
 		.clone()
 		.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+	const slack = 1e-6 * (sphere.radius + sphere.center.length());
+	if (local.distanceSqToPoint(sphere.center) > (sphere.radius + slack) ** 2)
+		return null;
 	const u = new THREE.Vector3(1, 0, 0);
 	if (Math.abs(local.direction.x) > 0.9) u.set(0, 1, 0);
 	u.cross(local.direction).normalize();
 	const w = new THREE.Vector3().crossVectors(local.direction, u).normalize();
 	const xyz = positionsOf(attribute);
-	const slack = 1e-6 * (sphere.radius + sphere.center.length());
 	const su = sides(xyz, local.origin, u, slack);
 	const sw = sides(xyz, local.origin, w, slack);
 	const index = geometry.index;
