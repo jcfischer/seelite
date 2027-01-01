@@ -23,7 +23,6 @@ export function isStreamedTexture(texture: THREE.Texture): boolean {
 
 interface Job {
 	bitmap: ImageBitmap | null;
-	close: boolean;
 	texture: THREE.DataTexture;
 	bands: { y: number; rows: number }[];
 	next: number;
@@ -75,9 +74,14 @@ export class TextureStreamer {
 		this.schedule();
 	}
 
-	whenAttached(): Promise<void> {
+	whenAttached(signal?: AbortSignal): Promise<void> {
 		if (this.renderer) return Promise.resolve();
-		return new Promise((resolve) => this.waiting.push(resolve));
+		return new Promise((resolve, reject) => {
+			this.waiting.push(resolve);
+			signal?.addEventListener("abort", () => reject(signal.reason), {
+				once: true,
+			});
+		});
 	}
 
 	get attached(): boolean {
@@ -94,15 +98,14 @@ export class TextureStreamer {
 
 	stream(
 		bitmap: ImageBitmap,
-		close = true,
 		texture = this.allocate(bitmap),
 	): Promise<THREE.Texture> {
-		return this.queue(texture, bitmap, close).done;
+		return this.queue(texture, bitmap).done;
 	}
 
 	interrupt(): void {
 		for (const job of this.jobs) {
-			if (job.close) job.bitmap?.close();
+			job.bitmap?.close();
 			job.bitmap = null;
 			job.next = 0;
 		}
@@ -113,8 +116,7 @@ export class TextureStreamer {
 		decode: () => Promise<ImageBitmap>,
 	): Promise<THREE.Texture> {
 		const job =
-			this.jobs.find((j) => j.texture === texture) ??
-			this.queue(texture, null, true);
+			this.jobs.find((j) => j.texture === texture) ?? this.queue(texture, null);
 		const turn = ++job.turn;
 		const current = () => turn === job.turn && this.jobs.includes(job);
 		try {
@@ -123,9 +125,8 @@ export class TextureStreamer {
 				bitmap.close();
 				return job.done;
 			}
-			if (job.close) job.bitmap?.close();
+			job.bitmap?.close();
 			job.bitmap = bitmap;
-			job.close = true;
 			job.next = 0;
 		} catch (error) {
 			if (current()) {
@@ -136,15 +137,19 @@ export class TextureStreamer {
 		return job.done;
 	}
 
+	cancel(texture: THREE.Texture): void {
+		const job = this.jobs.find((j) => j.texture === texture);
+		if (!job) return;
+		this.remove(job);
+		job.bitmap?.close();
+		job.resolve(job.texture);
+	}
+
 	private remove(job: Job): void {
 		this.jobs.splice(this.jobs.indexOf(job), 1);
 	}
 
-	private queue(
-		texture: THREE.DataTexture,
-		bitmap: ImageBitmap | null,
-		close: boolean,
-	): Job {
+	private queue(texture: THREE.DataTexture, bitmap: ImageBitmap | null): Job {
 		let resolve!: Job["resolve"];
 		let reject!: Job["reject"];
 		const done = new Promise<THREE.Texture>((yes, no) => {
@@ -154,7 +159,6 @@ export class TextureStreamer {
 		const { height } = texture.image;
 		const job: Job = {
 			bitmap,
-			close,
 			texture,
 			bands: stripBands(height),
 			next: 0,
@@ -178,14 +182,14 @@ export class TextureStreamer {
 			this.upload(renderer, job, bitmap);
 		} catch (error) {
 			this.remove(job);
-			if (job.close) bitmap.close();
+			bitmap.close();
 			job.texture.dispose();
 			job.reject(error);
 			return this.jobs.length > 0;
 		}
 		if (job.next === job.bands.length) {
 			this.remove(job);
-			if (job.close) bitmap.close();
+			bitmap.close();
 			job.resolve(job.texture);
 		}
 		return this.jobs.length > 0;
@@ -247,54 +251,38 @@ export const textureStreamer = new TextureStreamer();
 gpuSources.keepDrawn(textureStreamer, () => textureStreamer.interrupt());
 
 /**
- * `bitmap` as a texture the GPU already holds when the promise resolves.
+ * An image as a texture the GPU already holds when the promise resolves.
  *
- * Before a renderer is attached (a boot-time install) nothing can stream, so
- * the bitmap is handed over whole, and `replace` is called with a streamed
- * copy once one exists, if nothing has drawn the whole one by then. A whole
- * texture that was drawn first has paid its upload; the copy is dropped.
- *
- * `decode` reads the same image again after a lost context, for either form.
+ * Nothing is decoded before a renderer is attached, so no bitmap waits for
+ * one. `decode` reads the same image again after a lost context. Disposing of
+ * the texture, or `signal`, stops a fill that is still running, and a texture
+ * that is gone does not come back with the next context. An
+ * image that was decoded while a context was lost would be blank, so it is
+ * decoded again.
  */
-export function gpuTexture(
-	bitmap: ImageBitmap,
-	replace: (from: THREE.Texture, to: THREE.Texture) => void,
+export async function streamedTexture(
 	decode: () => Promise<ImageBitmap>,
+	signal?: AbortSignal,
 	streamer: TextureStreamer = textureStreamer,
 	sources: GpuSources = gpuSources,
 ): Promise<THREE.Texture> {
-	const stream = (from: ImageBitmap, close: boolean) => {
-		const texture = streamer.allocate(from);
-		const held = new WeakRef(texture);
-		sources.keepStream(texture, async () => {
-			const kept = held.deref();
-			if (kept) await streamer.refill(kept, decode);
-		});
-		return streamer.stream(from, close, texture);
-	};
-	if (streamer.attached) return stream(bitmap, true);
-	const whole = new THREE.Texture(bitmap);
-	whole.flipY = false;
-	whole.colorSpace = THREE.SRGBColorSpace;
-	whole.needsUpdate = true;
-	sources.keepImage(whole.source, decode);
-	let uploaded = false;
-	whole.onUpdate = () => {
-		uploaded = true;
-	};
-	void streamer
-		.whenAttached()
-		.then(() => (uploaded ? null : stream(bitmap, false)))
-		.then((copy) => {
-			if (!copy) return;
-			if (uploaded) {
-				copy.dispose();
-				return;
-			}
-			replace(whole, copy);
-			whole.dispose();
-			bitmap.close();
-		})
-		.catch((error) => console.warn("texture-stream: no streamed copy", error));
-	return Promise.resolve(whole);
+	await streamer.whenAttached(signal);
+	signal?.throwIfAborted();
+	const bitmap = await sources.decodeWhole(decode);
+	if (signal?.aborted) bitmap.close();
+	signal?.throwIfAborted();
+	const texture = streamer.allocate(bitmap);
+	const held = new WeakRef(texture);
+	sources.keepStream(texture, async () => {
+		const kept = held.deref();
+		if (kept) await streamer.refill(kept, decode);
+	});
+	texture.addEventListener("dispose", () => {
+		sources.forget(texture);
+		streamer.cancel(texture);
+	});
+	signal?.addEventListener("abort", () => texture.dispose(), { once: true });
+	await streamer.stream(bitmap, texture);
+	signal?.throwIfAborted();
+	return texture;
 }

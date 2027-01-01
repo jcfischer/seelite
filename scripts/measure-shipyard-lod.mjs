@@ -115,7 +115,7 @@ const SETUP = async ({ form, levels, quality, amp, armset }) => {
 	const loadMs = performance.now() - t0;
 	phases.loadMs = loadMs;
 	t0 = performance.now();
-	if (assets.lightmap) sf.applyShipyardLightmap(assets.scene, assets.lightmap);
+	sf.darkenShipyard(form, assets.scene);
 	phases.lightmapApplyMs = performance.now() - t0;
 	const builders = {};
 	t0 = performance.now();
@@ -128,7 +128,10 @@ const SETUP = async ({ form, levels, quality, amp, armset }) => {
 	t0 = performance.now();
 	await g.prewarmStationPrograms(probeBuild.root);
 	phases.prewarmMs = performance.now() - t0;
-	const texture = assets.lightmap?.image;
+	const { yardLightmaps } = await import("/src/yard-lightmaps.ts");
+	await yardLightmaps.settled();
+	const lightmap = yardLightmaps.texture(form);
+	const texture = lightmap?.image;
 	phases.lightmap = texture
 		? { width: texture.width, height: texture.height }
 		: null;
@@ -271,7 +274,7 @@ const SETUP = async ({ form, levels, quality, amp, armset }) => {
 			for (const value of Object.values(m))
 				if (value?.isTexture) textures.add(value);
 	});
-	if (assets.lightmap) textures.add(assets.lightmap);
+	if (lightmap) textures.add(lightmap);
 	let textureBytes = 0;
 	for (const t of textures) {
 		const img = t.image;

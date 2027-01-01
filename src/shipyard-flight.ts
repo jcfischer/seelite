@@ -20,17 +20,12 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { gltfLoader } from "./gltf-loader";
-import { decodeBitmap } from "./gpu-sources";
 import { fetchBundled } from "./bundle-fetch";
 import { addGantryTruss } from "./gantry-truss";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
-import {
-	SHIPYARD_GLB_URLS,
-	SHIPYARD_LIGHTMAP_URLS,
-	SHIPYARD_PROBE_URLS,
-} from "./model-urls";
+import { SHIPYARD_GLB_URLS, SHIPYARD_PROBE_URLS } from "./model-urls";
 import { refitSupplies } from "./refit-supplies";
 import { sharedImagePlugin } from "./shared-image";
 import type { ProbeGrid, YardWorkLight } from "./ship-work-light";
@@ -46,7 +41,7 @@ import {
 } from "./station-mesh";
 import { bindStationSteel } from "./station-steel";
 import { AUTHORED_DRUM_NAME } from "./station-visuals";
-import { gpuTexture, isStreamedTexture } from "./texture-stream";
+import { keepEncodedLightmap, yardLightmaps } from "./yard-lightmaps";
 import { addYardStructure } from "./yard-structure";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
@@ -104,7 +99,6 @@ export const workLightTuning = {
 		),
 	} as WorkLightConfig,
 };
-/** A comparison URL loads the lightmap in every mode, so the panel can switch. */
 const comparing =
 	typeof location !== "undefined" &&
 	new URLSearchParams(location.search).has("worklights");
@@ -112,6 +106,7 @@ const lightmapped = new Set<{
 	material: THREE.MeshStandardMaterial;
 	scale: number;
 	map: THREE.Texture;
+	form?: ShipyardForm;
 }>();
 const shipyardRoots = new Set<THREE.Object3D>();
 /** The bake's gain, on every lightmapped material now and every one after. */
@@ -143,46 +138,47 @@ if (
 )
 	void import("./worklight-tuner").then((m) => m.mountWorkLightTuner());
 
-const streamedCopies = new WeakMap<THREE.Texture, THREE.Texture>();
-
 /**
- * Swap a yard lightmap drawn whole for its streamed copy: every material that
- * reads it now, and every yard `applyShipyardLightmap` is handed it for later.
+ * Light that adds nothing, for a yard whose lightmap is not on the GPU. It
+ * stands in the same slot, so the yard keeps its programs when the real one
+ * comes or goes.
  */
-export function replaceShipyardLightmap(
-	from: THREE.Texture,
-	to: THREE.Texture,
-): void {
-	streamedCopies.set(from, to);
-	to.channel = from.channel;
-	shared(to);
+const darkness = shared(
+	new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1),
+);
+darkness.colorSpace = THREE.SRGBColorSpace;
+darkness.channel = 1;
+darkness.needsUpdate = true;
+
+yardLightmaps.show = (form, texture) => {
+	const map = texture ? shared(texture) : darkness;
+	map.channel = 1;
 	for (const entry of lightmapped) {
-		if (entry.map !== from) continue;
-		entry.map = to;
-		if (entry.material.lightMap === from) entry.material.lightMap = to;
+		if (entry.form !== form) continue;
+		entry.map = map;
+		if (entry.material.lightMap) entry.material.lightMap = map;
 	}
-}
+};
 
 /**
- * Put a yard's baked lightmap on every material of `template`, read through
- * the model's second UV set. Shared by the game and the study viewer.
+ * Put a baked lightmap on every material of `template`, read through the
+ * model's second UV set. Given a `form`, the materials then follow what
+ * `yardLightmaps` holds for it.
  */
 export function applyShipyardLightmap(
 	template: THREE.Object3D,
-	given: THREE.Texture,
+	lightmap: THREE.Texture,
+	form?: ShipyardForm,
 ): void {
-	const lightmap = streamedCopies.get(given) ?? given;
 	let scale = 1;
 	template.traverse((o) => {
 		if (typeof o.userData.lightmap_scale === "number")
 			scale = o.userData.lightmap_scale;
 	});
 	lightmap.channel = 1;
-	if (!isStreamedTexture(lightmap)) {
-		lightmap.flipY = false;
-		lightmap.colorSpace = THREE.SRGBColorSpace;
-		lightmap.needsUpdate = true;
-	}
+	lightmap.flipY = false;
+	lightmap.colorSpace = THREE.SRGBColorSpace;
+	lightmap.needsUpdate = true;
 	template.traverse((o) => {
 		if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("uv1")) return;
 		for (const m of Array.isArray(o.material) ? o.material : [o.material])
@@ -190,9 +186,17 @@ export function applyShipyardLightmap(
 				m.lightMap = workLightTuning.mode === "baked" ? lightmap : null;
 				m.lightMapIntensity = scale * Math.PI * workLightTuning.gain;
 				m.needsUpdate = true;
-				lightmapped.add({ material: m, scale, map: lightmap });
+				lightmapped.add({ material: m, scale, map: lightmap, form });
 			}
 	});
+}
+
+/** Ready `template` for its lightmap, which comes once a yard is drawn. */
+export function darkenShipyard(
+	form: ShipyardForm,
+	template: THREE.Object3D,
+): void {
+	applyShipyardLightmap(template, darkness, form);
 }
 
 /** A yard's probe grid: the float16 file, scaled back by the figures the
@@ -340,6 +344,7 @@ export function createShipyardBuilder(
 			if (o.name === NAMEPLATE_NAME && o instanceof THREE.Mesh)
 				nameplates.push(o);
 		});
+		const light = yardLightmaps.hold(form);
 		const mesh: StationMesh = {
 			root,
 			spinner,
@@ -353,7 +358,9 @@ export function createShipyardBuilder(
 			nameplates,
 			greebles: [],
 			planetshine,
+			light,
 			dispose: () => {
+				light.release();
 				for (const entry of ownedMaps) lightmapped.delete(entry);
 				disposeSubtree(root);
 			},
@@ -385,50 +392,39 @@ export function createShipyardBuilder(
 const ready = new Map<ShipyardForm, Promise<void>>();
 
 /** One form's model as downloaded and decoded, before anything is installed
- *  or applied: the scene, its work-light grid and its lightmap. */
+ *  or applied: the scene and its work-light grid. */
 export interface ShipyardAssets {
 	scene: THREE.Object3D;
 	grid: ProbeGrid | null;
-	lightmap: THREE.Texture | null;
 }
 
-/** Download and decode one form's model, lightmap and probe grid. A lightmap
- *  or grid that fails leaves the yard installable and dark; the model's own
- *  failure rejects. Nothing is installed: `prepareShipyardModel` does that, and
- *  the cost instrument loads a fresh copy of its own. */
+/** Download one form's model, lightmap and probe grid, and decode all but the
+ *  lightmap, which waits until a yard is drawn. A lightmap or grid that fails
+ *  leaves the yard installable and dark; the model's own failure rejects.
+ *  Nothing is installed: `prepareShipyardModel` does that, and the cost
+ *  instrument loads a fresh copy of its own. */
 export async function loadShipyardAssets(
 	form: ShipyardForm,
 	onProgress?: ModelProgressListener,
 ): Promise<ShipyardAssets> {
 	// The lightmap is light, not shape: a yard whose lightmap fails still
 	// installs, dark as before.
-	const wantsBake = workLightMode() === "baked" || comparing;
-	const decode = () => decodeBitmap(SHIPYARD_LIGHTMAP_URLS[form]);
-	const lightmap = wantsBake
-		? decode()
-				.then((bitmap) => gpuTexture(bitmap, replaceShipyardLightmap, decode))
-				.catch((error) => {
-					console.warn(`shipyard ${form}: no work-light lightmap`, error);
-					return null;
-				})
-		: Promise.resolve(null);
-	const probes = wantsBake
-		? // A file of this bundle (#830), fetched as `bundle-fetch.ts` allows;
-			// in the chain, so a failure is the catch's, as the lightmap's is.
-			Promise.resolve()
-				.then(() =>
-					fetchBundled(
-						new URL(SHIPYARD_PROBE_URLS[form], location.href).pathname,
-					),
-				)
-				.then((r) => (r.ok ? r.arrayBuffer() : null))
-				.catch(() => null)
-		: Promise.resolve(null);
+	const lightmap = keepEncodedLightmap(form).catch((error) =>
+		console.warn(`shipyard ${form}: no work-light lightmap yet`, error),
+	);
+	// A file of this bundle (#830), fetched as `bundle-fetch.ts` allows;
+	// in the chain, so a failure is the catch's, as the lightmap's is.
+	const probes = Promise.resolve()
+		.then(() =>
+			fetchBundled(new URL(SHIPYARD_PROBE_URLS[form], location.href).pathname),
+		)
+		.then((r) => (r.ok ? r.arrayBuffer() : null))
+		.catch(() => null);
 	const gltf = await gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin())
 		.loadAsync(SHIPYARD_GLB_URLS[form], onProgress);
-	const map = await lightmap;
+	await lightmap;
 	const bytes = await probes;
 	// Light, not shape: a grid that will not decode leaves the ships unlit and
 	// the yard installed.
@@ -438,7 +434,7 @@ export async function loadShipyardAssets(
 	} catch (error) {
 		console.warn(`shipyard ${form}: no work-light grid`, error);
 	}
-	return { scene: gltf.scene, grid, lightmap: map };
+	return { scene: gltf.scene, grid };
 }
 
 /** Load and install one form. A failure clears its promise, so a Retry
@@ -450,12 +446,9 @@ export function prepareShipyardModel(
 	let promise = ready.get(form);
 	if (!promise) {
 		promise = loadShipyardAssets(form, onProgress)
-			.then(({ scene, grid, lightmap }) => {
+			.then(({ scene, grid }) => {
 				if (grid) probeGrids.set(form, grid);
-				if (lightmap) {
-					applyShipyardLightmap(scene, lightmap);
-					shared(lightmap);
-				}
+				darkenShipyard(form, scene);
 				installShipyardBuilder(form, createShipyardBuilder(form, scene));
 			})
 			.catch((error) => {
