@@ -83,6 +83,9 @@ files. Output is `/tmp/node1816-tests.log`. Typecheck, `format:check`, `lint`,
 `/tmp/node1816-build.log`.
 
 The mutation checker requires a clean committed checkout, so its initial
-invocation stopped before running mutants. Its gate runs after the repair is
-committed, and its result is added in a receipt-only commit.
+invocation stopped before running mutants. It then passed on repair commit
+`aa7778fa`: one changed-line mutant killed, zero survivors, zero timeouts.
+Output is `/tmp/node1816-mutation-final.log`, with the generated report at
+`reports/mutation/changed/index.html`. The final receipt-only commit records
+that result without changing application, probe or test code.
 Sage review and CI belong to the supervisor's subsequent PR lane.
