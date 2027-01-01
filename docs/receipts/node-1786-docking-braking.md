@@ -76,6 +76,7 @@ calling the computer again. Collision ends a run at the first impact.
 | hit → hit | 8 |
 | earlier dock lost | 0 |
 | new hit | 0 |
+| increased damage on an existing contact | 3 |
 
 The two safe refusals are Gantry a, direction 115, 1.4 km, 0.3 km/s, with the
 Freighter and Miner. Both are stopped at refusal and stay clear for the rest
@@ -83,10 +84,14 @@ of the simulated grant window.
 
 The eight remaining contacts are all at Gantry a, 1.4 km. They are **not
 classified as unavoidable by this measurement**: it proves a safe witness for
-the eleven named refusals, not impossibility for every other control history.
+the eleven named refusals, not impossibility for every other sequence of controls.
 Braking removes the maximum speed each translation axis can remove in the
 held attitude. Contact damage also depends on the surface and attitude met,
-so maximum braking alone does not guarantee lower damage.
+so maximum braking alone does not guarantee lower damage. The stricter
+comparison introduced in review fails for the Freighter, Miner and Explorer
+at direction 118: those existing contacts do more damage. The earlier
+comparison passed its dock and contact-count gates but did not test damage;
+it was not evidence that all outcomes were harmless.
 
 | Hull | Direction | Closing km/s | Damage before | Damage now | Contact now s |
 |---|---:|---:|---:|---:|---:|
@@ -124,8 +129,11 @@ bun scripts/measure-shipyard-braking.ts /path/before.jsonl /path/base-docking-co
 bun scripts/measure-shipyard-braking.ts --compare /path/before.jsonl /path/after.jsonl
 ```
 
-Comparison exits nonzero for a lost dock, a new hit, a duplicate key or a
-missing paired run. These flights cover the reported distances and speeds,
+Comparison exits nonzero for a lost dock, a new hit, increased damage, a
+duplicate key or a missing paired run. It reports each damage increase with
+its key and both amounts. The saved 12,960-pair comparison now exits 1 for
+the three increases above (`review-comparison.json`); no dock is lost and
+there is no new contact. These flights cover the reported distances and speeds,
 not nearer starts, arbitrary velocities, damaged vents, or every seeded plan.
 
 ## Verification
@@ -158,3 +166,31 @@ not nearer starts, arbitrary velocities, damaged vents, or every seeded plan.
 - The independent comment reviews accepted the removal of two stale blocks
   spanning eight lines, with no restorations or open findings. The comment
   suppression count falls from 3,674 to 3,671.
+
+## Review round 1
+
+Braking now travels on the returned leg and computer command rather than a
+mutable route getter. Every engaged flight returns its translation demand
+and assist mode, including held run-ins, so the game and headless flier read
+the same defaults. The sweep alone adapts historical computer modules that
+predate these required fields.
+
+`tests/helpers/shipyard-start.ts` supplies both the eleven regression starts
+and the full sweep. The instrument dispatches to separate sweep and comparison
+functions. `tests/shipyard-braking-comparison.test.ts` failed first on the
+missing damage gate (`review-comparison-red.log`), then passed; it also covers
+kept docks, lost docks, new contacts, equal and reduced damage, incomplete
+pairings and duplicate keys.
+
+The full replay after the refactor (`after-review.jsonl`, `review-sweep.log`)
+is byte-identical to `after-final.jsonl`. Comparing the two implementation
+versions passes all 12,960 pairs with no increased damage
+(`review-refactor-comparison.json`); comparing against the original baseline
+fails only the same three damage increases (`review-comparison.json`).
+The 174 focused checks, the final 14 controller checks (including two new
+held-run-in rows), TypeScript, build, formatting and both lints passed.
+Independent comment reviewer `/root/comment_review` accepted the review-fix
+diff, including its new files: one doc block shortened, no restorations,
+new suppressions or open correctness or scope findings.
+The deep docking model passed all four checks (`review-docking-model.log`),
+and all nine comparator regressions passed (`review-comparison-green.log`).

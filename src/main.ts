@@ -1114,7 +1114,6 @@ import {
 	projectedMayMeet,
 	resetWorldToStart,
 	restoreWorld,
-	speedDemand,
 	stationApertureFrame,
 	stationObstacles,
 	stationHostIdOf,
@@ -14827,8 +14826,8 @@ class Game {
 		return {
 			stick: flight.stick,
 			turnAssist: true,
-			demand: flight.demand ?? speedDemand(flight.throttle),
-			assist: flight.assist ?? true,
+			demand: flight.demand,
+			assist: flight.assist,
 		};
 	}
 

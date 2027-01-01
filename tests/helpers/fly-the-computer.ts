@@ -389,7 +389,14 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			refused ??= flight.refused;
 			refusalPose ??= pose;
 			if (!opts.coastAfterRefusal) break;
-			flight = { engaged: true, phase: "idle", stick: NO_TURN, throttle: 0 };
+			flight = {
+				engaged: true,
+				phase: "idle",
+				stick: NO_TURN,
+				throttle: 0,
+				demand: speedDemand(0),
+				assist: true,
+			};
 		}
 		const { throttle } = flight;
 
@@ -408,8 +415,8 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				stick: flight.stick,
 				turnAssist: true,
 				translation: {
-					demand: flight.demand ?? speedDemand(throttle),
-					assist: flight.assist ?? true,
+					demand: flight.demand,
+					assist: flight.assist,
 				},
 			},
 			dt,

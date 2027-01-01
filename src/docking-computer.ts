@@ -36,6 +36,7 @@ import {
 	type Angular,
 	type FlightPerformance,
 	type LinearDemand,
+	speedDemand,
 } from "./sim";
 import { rehearseLeg, steer } from "./exit-rehearsal";
 import { cross, dot } from "./vec3";
@@ -160,8 +161,7 @@ export interface ComputerFlightInput {
 	rates: Angular;
 }
 
-/** One step of the computer, flown: a refusal, or a stick and throttle with
- *  optional direct translation demand for braking. */
+/** One step of the computer, flown: a refusal, or attitude and translation. */
 export type ComputerFlight =
 	| { engaged: false; refused: ComputerRefusal; phase: ComputerPhase }
 	| {
@@ -169,8 +169,8 @@ export type ComputerFlight =
 			phase: ComputerPhase;
 			stick: Angular;
 			throttle: number;
-			demand?: LinearDemand;
-			assist?: boolean;
+			demand: LinearDemand;
+			assist: boolean;
 	  };
 
 /** Direct vent demand that brakes each axis at its authority until it can
@@ -209,7 +209,6 @@ export function brakingDemand({
  *   direct vent demand in the held attitude, with translation assist off.
  */
 export function flyComputer(input: ComputerFlightInput): ComputerFlight {
-	let braking = false;
 	const awaitingBerth = input.state.clearance.kind === "queued";
 	const state: DockingState = awaitingBerth
 		? {
@@ -224,8 +223,8 @@ export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 		gameTime: input.gameTime,
 		maxSpeedKms: ASSIST_CAP_KMS,
 		previousPhase: input.previousPhase,
-		lineUpLeg: () => {
-			const leg = input.route.leg({
+		lineUpLeg: () =>
+			input.route.leg({
 				frame: input.frame,
 				rel: input.pose.rel,
 				vRel: input.pose.vRel,
@@ -238,14 +237,11 @@ export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 				hullReachKm: reachKm(input.hull),
 				rehearse: (leg, done, roomsKm) =>
 					rehearseLeg({ ...input, state }, leg, done, roomsKm),
-			});
-			braking = input.route.braking;
-			return leg;
-		},
+			}),
 	});
 	if (!command.engaged)
 		return { engaged: false, refused: command.refused, phase: command.phase };
-	if (braking) {
+	if (command.brake) {
 		input.follower.reset();
 		return {
 			engaged: true,
@@ -258,11 +254,14 @@ export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 	}
 	const held =
 		command.phase === "run-in" && (awaitingBerth || input.runInHeld());
-	const { stick, throttle } = steer(command, input);
+	const steered = steer(command, input);
+	const throttle = held ? 0 : steered.throttle;
 	return {
 		engaged: true,
 		phase: command.phase,
-		stick,
-		throttle: held ? 0 : throttle,
+		stick: steered.stick,
+		throttle,
+		demand: speedDemand(throttle),
+		assist: true,
 	};
 }

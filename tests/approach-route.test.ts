@@ -376,14 +376,15 @@ describe("inside the drum", () => {
 		const route = new ApproachRoute();
 		route.leg(inHere({ rehearse }));
 		while (log.length < 50)
-			route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
-		expect(route.braking).toBe(true);
+			expect(route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }))?.brake).toBe(
+				true,
+			);
 		const tried = log.length;
-		route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
+		expect(route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }))?.brake).toBe(
+			true,
+		);
 		expect(log).toHaveLength(tried);
-		expect(route.braking).toBe(true);
 		route.reset();
-		expect(route.braking).toBe(false);
 		route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
 		expect(log).toHaveLength(tried + 1);
 	});
@@ -591,12 +592,14 @@ describe("engaged at speed", () => {
 	test("a new engage can fly a clear curve after the previous engage had to stop", () => {
 		const route = new ApproachRoute();
 		const unsafe = rehearsals(() => lost);
-		route.leg(inward(1, { rehearse: unsafe.rehearse }));
-		expect(route.braking).toBe(true);
+		expect(route.leg(inward(1, { rehearse: unsafe.rehearse }))?.brake).toBe(
+			true,
+		);
 		route.reset();
 		const clear = flown();
-		near(route.leg(inward(1, { rehearse: clear.rehearse }))?.aim, ENTRY);
-		expect(route.braking).toBe(false);
+		const leg = route.leg(inward(1, { rehearse: clear.rehearse }));
+		near(leg?.aim, ENTRY);
+		expect(leg?.brake).toBeUndefined();
 	});
 
 	const VIEW = v3(3, 0, -0.5);
@@ -634,11 +637,14 @@ describe("engaged at speed", () => {
 	test("an unsafe first curve brakes before the way round is searched", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
+		expect(route.leg(inward(1, { rehearse }))).toMatchObject({
+			pathKm: 0,
+			brake: true,
+		});
 		expect(route.leg(inward(1, { rehearse }))?.pathKm).toBe(0);
-		expect(route.braking).toBe(true);
-		expect(route.leg(inward(1, { rehearse }))?.pathKm).toBe(0);
-		near(route.leg(inward(0, { rehearse }))?.aim, RIM);
-		expect(route.braking).toBe(false);
+		const leg = route.leg(inward(0, { rehearse }));
+		near(leg?.aim, RIM);
+		expect(leg?.brake).toBeUndefined();
 		expect(log).toHaveLength(1);
 		route.reset();
 		route.leg(inward(1, { rehearse }));

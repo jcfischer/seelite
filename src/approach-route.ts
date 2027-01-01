@@ -369,17 +369,11 @@ export class ApproachRoute {
 	#among: StationObstacles | null = null;
 	#fresh = true;
 	#stopping = false;
-	#braking = false;
-
-	get braking(): boolean {
-		return this.#braking;
-	}
 
 	reset(): void {
 		this.#forget();
 		this.#fresh = true;
 		this.#stopping = false;
-		this.#braking = false;
 	}
 
 	#forget(): void {
@@ -388,7 +382,6 @@ export class ApproachRoute {
 	}
 
 	leg(ask: RouteAsk): Leg | null {
-		this.#braking = false;
 		const { frame, rel, nose, obstacles } = ask;
 		const keepOut = grown(
 			stationDrum(obstacles),
@@ -466,8 +459,7 @@ export class ApproachRoute {
 	}
 
 	#brake(ask: RouteAsk): Leg {
-		this.#braking = true;
-		return { aim: add(ask.rel, ask.nose), pathKm: 0, up: ask.up };
+		return { aim: add(ask.rel, ask.nose), pathKm: 0, up: ask.up, brake: true };
 	}
 
 	#holds(flown: Flown, ask: RouteAsk, among: Among): boolean {

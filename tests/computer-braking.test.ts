@@ -3,16 +3,9 @@ import { STOP_SPEED_KMS } from "../src/approach-route";
 import { brakingDemand } from "../src/docking-computer";
 import { DOCKABLE_HULL_IDS } from "../src/hull";
 import { flightPerformance, stepHull } from "../src/sim";
-import { stagedHull } from "../src/staged-hulls";
-import { stagedPose } from "../src/station-activity";
 import { length, scale, v3 } from "../src/vec3";
-import { direction } from "./helpers/route-fixtures";
-import { requireStagedShip } from "./helpers/staged-yard";
-import {
-	FIXTURE_AXIS as axis,
-	FIXTURE_REFERENCE as reference,
-	flyTheComputer,
-} from "./helpers/fly-the-computer";
+import { shipyardStart } from "./helpers/shipyard-start";
+import { flyTheComputer } from "./helpers/fly-the-computer";
 
 const STARTS = [
 	["b", 77, 0.5],
@@ -31,23 +24,7 @@ const STARTS = [
 test.each(STARTS)(
 	"shipyard/%s direction %i at %f km/s remains safe",
 	(form, i, kms) => {
-		const way = direction(i, 120);
-		const options = {
-			type: "shipyard",
-			hull: "explorer",
-			axis,
-			reference,
-			spinRpm: 0,
-			axisSwingRadPerS: 0,
-			from: scale(way, 1.4),
-			vel: scale(way, -kms),
-			stationPlan: { formId: form, berthSeed: 1, assemblySeed: 0 },
-			staged: stagedHull(
-				"yard",
-				stagedPose(requireStagedShip("shipyard", form)),
-			),
-			coastAfterRefusal: true,
-		} as const;
+		const options = shipyardStart(form, "explorer", i, 1.4, kms);
 		const stopped = flyTheComputer({
 			...options,
 			limitS: 20,
