@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { STOP_SPEED_KMS } from "../src/approach-route";
 import type { Primitive } from "../src/collision";
 import { COMPUTER_STANDOFF_KM } from "../src/docking";
 import { computerNotice } from "../src/docking-notice";
@@ -169,7 +170,7 @@ describe("the docking computer flies round the station (node #1753)", () => {
 		},
 	);
 
-	test("shipyard/b: an explorer closing too late beside the roof bridges is refused", () => {
+	test("shipyard/b: an explorer closing beside the roof bridges brakes and docks", () => {
 		const port = PORTS.find(({ name }) => name === "shipyard/b");
 		if (!port) throw new Error("no shipyard/b");
 		const way = direction(79, 120);
@@ -178,7 +179,8 @@ describe("the docking computer flies round the station (node #1753)", () => {
 			vel: scale(way, -0.5),
 			axisSwingRadPerS: 0,
 		});
-		expect(run.refused).toBe("no-route");
+		expect(run.docked).toBe(true);
+		expect(run.impacts).toEqual([]);
 	});
 
 	test("an exit with no room to spare is given up when the frame rate shifts it", () => {
@@ -267,5 +269,22 @@ describe("a ship with no way out", () => {
 		const open = { ...caged, static: cage.slice(1) };
 		const run = fly(port, "courier", 0, { from: HERE, proxy: open });
 		expect(run.docked).toBe(true);
+	});
+
+	test("a moving ship with no way out is kept until braking has stopped it", () => {
+		const run = fly(port, "courier", 0, {
+			from: HERE,
+			proxy: caged,
+			vel: v3(0.05, -0.025, 0.05),
+			axisSwingRadPerS: 0,
+			coastAfterRefusal: true,
+			limitS: 20,
+		});
+		expect(run.refused).toBe("no-route");
+		expect(run.impacts).toEqual([]);
+		expect(run.refusalPose).not.toBeNull();
+		expect(length(run.refusalPose?.vRel ?? v3(1))).toBeLessThanOrEqual(
+			STOP_SPEED_KMS,
+		);
 	});
 });

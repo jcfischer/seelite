@@ -13,8 +13,9 @@ import {
 	type ComputerFlightInput,
 	DockingComputer,
 	flyComputer,
+	brakingDemand,
 } from "../src/docking-computer";
-import { flightPerformance } from "../src/sim";
+import { flightPerformance, speedDemand } from "../src/sim";
 import type { StationProxy } from "../src/station-proxy";
 import { type Vec3, add, length, scale, sub, v3 } from "../src/vec3";
 import { hullSolid } from "./helpers/hull-solid";
@@ -153,6 +154,25 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 		expect(Math.hypot(pitch, yaw, roll)).toBe(0);
 	});
 
+	test("a braking leg holds the stick and uses direct translation with a reset follower", () => {
+		const { given } = input((ask) => ({ ...ahead(ask), brake: true }));
+		given.pose.vRel = v3(-0.3, 0.2, 0.1);
+		let resets = 0;
+		given.follower.reset = () => {
+			resets++;
+		};
+		const flight = flyComputer(given);
+		expect(flight).toEqual({
+			engaged: true,
+			phase: "line-up",
+			stick: { pitch: 0, yaw: 0, roll: 0 },
+			throttle: 0,
+			demand: brakingDemand(given),
+			assist: false,
+		});
+		expect(resets).toBe(1);
+	});
+
 	test("at a pad the ship keeps its own way up", () => {
 		const { given } = input(ahead);
 		const pad = apertureFrame("refinery", v3(0, 0, 1), 0, v3(1, 0, 0));
@@ -185,6 +205,45 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 		});
 		expect(route.asks).toHaveLength(0);
 	});
+
+	test("a run-in does not inherit a previous line-up's braking flag", () => {
+		const { route, given } = input(
+			(ask) => ({ ...ahead(ask), brake: true }),
+			GRANTED,
+			scale(FRAME.axis, 2),
+		);
+		const flight = flyComputer({
+			...given,
+			pose: { ...given.pose, nose: scale(FRAME.axis, -1) },
+		});
+		if (!flight.engaged) throw new Error("run-in refused");
+		expect(flight.phase).toBe("run-in");
+		expect(flight.throttle).toBeGreaterThan(0);
+		expect(flight.demand).toEqual(speedDemand(flight.throttle));
+		expect(flight.assist).toBe(true);
+		expect(route.asks).toHaveLength(0);
+	});
+
+	test.each(["queued", "lane-held"] as const)(
+		"a %s run-in returns assisted zero-speed translation",
+		(held) => {
+			const { given } = input(ahead, GRANTED, scale(FRAME.axis, 2));
+			if (held === "queued")
+				given.state = {
+					...GRANTED,
+					clearance: { kind: "queued", position: 1 },
+				};
+			given.runInHeld = () => held === "lane-held";
+			given.pose.nose = scale(FRAME.axis, -1);
+			expect(flyComputer(given)).toMatchObject({
+				engaged: true,
+				phase: "run-in",
+				throttle: 0,
+				demand: speedDemand(0),
+				assist: true,
+			});
+		},
+	);
 
 	test("a new engage starts the route afresh", () => {
 		const computer = new DockingComputer();

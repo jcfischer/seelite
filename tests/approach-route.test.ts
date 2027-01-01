@@ -13,6 +13,7 @@ import {
 	type Rehearsal,
 	type RouteAsk,
 	SEARCH_RATE,
+	STOP_SPEED_KMS,
 	clears,
 	stationDrum,
 	within,
@@ -357,6 +358,37 @@ describe("inside the drum", () => {
 		expect(log).toHaveLength(3);
 	});
 
+	test("at the stopped-speed limit it searches, and above it an unsafe curve keeps braking", () => {
+		const stopped = rehearsals(() => lost);
+		new ApproachRoute().leg(
+			inHere({ rehearse: stopped.rehearse, vRel: v3(STOP_SPEED_KMS) }),
+		);
+		expect(stopped.log).toHaveLength(PER_TICK);
+		const moving = rehearsals(() => lost);
+		new ApproachRoute().leg(
+			inHere({ rehearse: moving.rehearse, vRel: v3(STOP_SPEED_KMS * 1.01) }),
+		);
+		expect(moving.log).toHaveLength(1);
+	});
+
+	test("an exhausted search keeps braking a ship that is still moving", () => {
+		const { log, rehearse } = rehearsals(() => lost);
+		const route = new ApproachRoute();
+		route.leg(inHere({ rehearse }));
+		while (log.length < 50)
+			expect(route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }))?.brake).toBe(
+				true,
+			);
+		const tried = log.length;
+		expect(route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }))?.brake).toBe(
+			true,
+		);
+		expect(log).toHaveLength(tried);
+		route.reset();
+		route.leg(inHere({ rehearse, vRel: world(v3(0.1)) }));
+		expect(log).toHaveLength(tried + 1);
+	});
+
 	test("after the curve come the line to the entry and every way round, the shortest first, and then it gives up", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
@@ -557,6 +589,19 @@ describe("engaged at speed", () => {
 		near(new ApproachRoute().leg(inward(TO_DRUM_KMS - 0.01))?.aim, RIM);
 	});
 
+	test("a new engage can fly a clear curve after the previous engage had to stop", () => {
+		const route = new ApproachRoute();
+		const unsafe = rehearsals(() => lost);
+		expect(route.leg(inward(1, { rehearse: unsafe.rehearse }))?.brake).toBe(
+			true,
+		);
+		route.reset();
+		const clear = flown();
+		const leg = route.leg(inward(1, { rehearse: clear.rehearse }));
+		near(leg?.aim, ENTRY);
+		expect(leg?.brake).toBeUndefined();
+	});
+
 	const VIEW = v3(3, 0, -0.5);
 	const roomyKm = KEEP_KM + RIM_ROOM_KM / 2;
 	const drifting = (x: number) => v3((x - VIEW.x) / DRIFT_S, 0, 0);
@@ -589,11 +634,17 @@ describe("engaged at speed", () => {
 		near(route.leg(askAt(OUT))?.aim, RIM);
 	});
 
-	test("a curve that is not clear is left for the way round, and not tried again", () => {
+	test("an unsafe first curve brakes before the way round is searched", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
-		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
-		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
+		expect(route.leg(inward(1, { rehearse }))).toMatchObject({
+			pathKm: 0,
+			brake: true,
+		});
+		expect(route.leg(inward(1, { rehearse }))?.pathKm).toBe(0);
+		const leg = route.leg(inward(0, { rehearse }));
+		near(leg?.aim, RIM);
+		expect(leg?.brake).toBeUndefined();
 		expect(log).toHaveLength(1);
 		route.reset();
 		route.leg(inward(1, { rehearse }));

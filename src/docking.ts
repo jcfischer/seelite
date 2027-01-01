@@ -1204,6 +1204,7 @@ export interface Leg {
 	aim: Vec3;
 	pathKm: number;
 	up?: Vec3;
+	brake?: true;
 }
 
 /** Which leg of §7 the computer is flying. One declaration, read everywhere. */
@@ -1211,6 +1212,7 @@ export type ComputerPhase = "line-up" | "run-in" | "idle";
 
 export interface ComputerCommand {
 	engaged: boolean;
+	brake?: true;
 	/** Why it will not fly, or `null`. It never bypasses a check (§7), so every
 	 *  refusal here is a condition a pilot would also have failed. */
 	refused: "no-clearance" | "hostile" | "out-of-range" | "no-route" | null;
@@ -1336,7 +1338,7 @@ export function approachSpeed(
 		: Math.min(maxSpeedKms, distKm / COMPUTER_LEAD_S);
 }
 
-type Aim = Pick<Leg, "aim" | "up"> & { pathKm?: number };
+type Aim = Pick<Leg, "aim" | "up" | "brake"> & { pathKm?: number };
 
 const lineUp = ({ lineUpLeg }: ComputerInput, entry: Vec3): Aim | null =>
 	lineUpLeg ? lineUpLeg() : { aim: entry };
@@ -1409,6 +1411,7 @@ export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 
 	return {
 		engaged: true,
+		brake: leg.brake,
 		refused: null,
 		nose,
 		// Track the slot's roll throughout, not only on the run-in: §4's spin
