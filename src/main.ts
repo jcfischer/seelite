@@ -1086,6 +1086,7 @@ import {
 	shipMuzzlesKm,
 	updateShipVisuals,
 } from "./ship-mesh";
+import { paintRegistry } from "./hull-markings";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
 import {
 	type Angular,
@@ -7239,6 +7240,7 @@ class Game {
 	}
 
 	private fitShipExterior(root: THREE.Group) {
+		paintRegistry(root, this.flownHull, this.world.seed);
 		fitExterior(
 			root,
 			this.flownHull,

@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2027-01-02",
+		text: "Your Courier or Explorer now carries a three-digit number and amber stripes on its engine housings.",
+		node: 1831,
+	},
+	{
+		date: "2027-01-02",
 		text: "The station screen no longer blinks out for a moment while you're docked.",
 		node: 1807,
 	},
