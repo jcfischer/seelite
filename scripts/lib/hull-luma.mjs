@@ -136,8 +136,10 @@
  * `pale-steel-*` moves to `0xd3e1e4` with the turquoise service band (raising
  * the median from 51.87 to 63.92), and `machined-alloy` moves `0xbdc3c9` →
  * `0xa5c0c8` (taking the peak from 238.21 to 233.92). ANGLE Metal is the lower
- * lane on every metric (tying on the peak) and is recorded below with the
- * measured two-lane `laneSpread`.
+ * lane on every metric (tying on the peak) for that study. Node #1830 uses the
+ * settled shading. Metal read 233.92, 15.59, 64.40 and SwiftShader read
+ * 233.92, 15.40, 64.65. Five samples per lane agreed on all metrics. The
+ * spread is rounded after subtraction.
  *
  * The station finish is published on the same handle and printed beside these
  * rows, and it is deliberately not part of the guard. `hull-chase` isolates the
@@ -155,13 +157,13 @@ export const HULL_LUMA_CALIBRATION = Object.freeze({
 		modelSha256:
 			"da5018a56d79e1e754a833dda7011e490ccdb1f4273cfbc09929871ee6a8a441",
 		paintSha256:
-			"bc4ed8b70ff9c9268046c35cfc8b9506a6446840810933698a74959af35647e9",
+			"2110d29de09bcaf223e7573b31ce02d2d1f8c885b105ae7415ba5a193d502ec3",
 	}),
-	ref: "node-1544",
+	ref: "node-1830",
 	peak: 233.92,
-	lowerQuartile: 20.91,
-	median: 63.92,
-	laneSpread: Object.freeze({ peak: 0, lowerQuartile: 0.12, median: 1.41 }),
+	lowerQuartile: 15.4,
+	median: 64.4,
+	laneSpread: Object.freeze({ peak: 0, lowerQuartile: 0.2, median: 0.26 }),
 });
 
 /** The subject a page reports, in words, for a probe row and its log. */

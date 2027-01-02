@@ -199,8 +199,10 @@ type Bake = {
 	done: Promise<void>;
 };
 let pending = Promise.resolve();
-export function hullAOReady() {
-	return pending;
+let latestFade = Promise.resolve();
+export async function hullAOReady() {
+	await pending;
+	return latestFade;
 }
 
 function resume() {
@@ -216,16 +218,22 @@ function resume() {
 }
 
 function fadeIn(fade: THREE.Uniform<number>) {
-	if (typeof requestAnimationFrame === "undefined") {
+	if (
+		typeof Window === "undefined" ||
+		typeof requestAnimationFrame === "undefined"
+	) {
 		fade.value = 1;
 		return;
 	}
-	const start = performance.now();
-	function tick() {
-		fade.value = Math.min(1, (performance.now() - start) / 350);
-		if (fade.value < 1) requestAnimationFrame(tick);
-	}
-	requestAnimationFrame(tick);
+	latestFade = new Promise<void>((resolve) => {
+		const start = performance.now();
+		function tick() {
+			fade.value = Math.min(1, (performance.now() - start) / 350);
+			if (fade.value < 1) requestAnimationFrame(tick);
+			else resolve();
+		}
+		requestAnimationFrame(tick);
+	});
 }
 
 function schedule(root: THREE.Object3D, meshes: THREE.Mesh[]): Bake {
