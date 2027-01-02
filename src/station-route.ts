@@ -45,7 +45,7 @@ import {
 	stationOf,
 	stationPose,
 } from "./sim";
-import { STATION_GEOMETRY, STATION_LAWFUL } from "./station";
+import { STATION_GEOMETRY } from "./station";
 import {
 	berthFits,
 	fittingTrafficBerths,
@@ -59,6 +59,7 @@ import {
 	laneWinner,
 	parkedTrafficProjection,
 	type StationParticipant,
+	acceptsNpcTraffic,
 	TRAFFIC_MIN_DOCKED_S,
 	TRAFFIC_STATION_EXCLUSION_KM,
 	TRAFFIC_STATION_RELEASE_MARGIN_KM,
@@ -943,11 +944,7 @@ export function projectTrafficLeg(
 	if (freeChoice && !home)
 		throw new Error(`no home station ${actor.homeStationId}`);
 	const candidates = contents.stations
-		.filter((station) => !station.meridian)
-		.filter(
-			(station) =>
-				!home || STATION_LAWFUL[station.type] === STATION_LAWFUL[home.type],
-		)
+		.filter((station) => acceptsNpcTraffic(home, station))
 		.map((station) => {
 			const interior = stationInterior(
 				station.type,

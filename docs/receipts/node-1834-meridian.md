@@ -18,7 +18,7 @@ The focused tests cover placement, scale, contact normals, proxy containment, co
 
 A sweep of seeds 0–127 across all eight galaxies generated the actual station lists of 262,144 systems. The 411 qualifying hosts stayed put. Each of 683 previously empty galaxies gained exactly one host. Of 1,024 galaxies, 965 had one pair, 48 had two and 11 had three. The lowest observed host technology level was 12 and the lowest population 5.0 billion. The guarantee follows from the nonempty 256-system layout and deterministic ranking, independent of the sample.
 
-On 1f95c4ad a hardware Chromium flight checked the new host Dianeres. Both halves changed render layers together. At 01 the manual approach reached the plane in 14.0 s. At 02 the computer started 4.8 km off-axis and 3.2 km ahead of the plane and reached it in 67.2 s. Both received clearance, completed docking, launched and returned to flight with zero impacts. Four stills and the flight log are in the private fallback directory.
+On 1f95c4ad a hardware Chromium flight checked the new host Dianeres. Both halves changed render layers together. At 01 the manual approach reached the plane in 14.0 s. At 02 the computer started 4.8 km off-axis and 3.2 km ahead of the plane and reached it in 67.2 s. Both received clearance, completed docking, launched and returned to flight with zero impacts. Four stills and the recorded flight results are in the private fallback directory.
 
 ## Production measurements
 
