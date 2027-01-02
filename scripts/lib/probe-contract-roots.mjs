@@ -357,6 +357,7 @@ const OWNERS = Object.freeze({
 		"src/texture-stream.ts",
 		"src/yard-lightmaps.ts",
 	],
+	"probe-sky-cube.mjs": ["scripts/probe-sky-cube.mjs", "src/nebula-bake.ts"],
 	"probe-picture-restore.mjs": [
 		"scripts/probe-picture-restore.mjs",
 		"src/gpu-sources.ts",

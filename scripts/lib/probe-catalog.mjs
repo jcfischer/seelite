@@ -598,6 +598,18 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-sky-cube.mjs",
+			"Replaces the sky by jumps, by changes of quality and by restored WebGL contexts, and counts the sky cubes and their depth buffers the context holds after each: only the current sky's, with the nebula installed and drawn.",
+			[
+				"sky bake",
+				"nebula",
+				"graphics memory",
+				"jump",
+				"quality",
+				"context loss",
+			],
+		),
+		entry(
 			"probe-picture-restore.mjs",
 			"Blanks every decoded image and painted canvas the scene draws with, loses and restores the WebGL context, and checks that each picture is read or painted again, the view is as bright as before, and the clock is held until then.",
 			[
