@@ -334,3 +334,66 @@ export const HULL_LUMA_FLOORS = Object.freeze(
 		Object.entries(HULL_LUMA_FLOOR_OF).filter(([metric]) => metric !== "peak"),
 	),
 );
+
+/**
+ * Every painted standard material on a hull root, sorted by name, with its
+ * compiled standard-shader sources so a code-side livery or shader splice
+ * moves the subject key alongside a GLB change.
+ */
+export function paintedHullRecords(root, standardShader) {
+	const seen = new Set();
+	const records = [];
+	root?.traverse((object) => {
+		if (!object.isMesh) return;
+		const materials = Array.isArray(object.material)
+			? object.material
+			: [object.material];
+		for (const material of materials) {
+			if (!material?.isMeshStandardMaterial || seen.has(material)) continue;
+			seen.add(material);
+			const painted =
+				(material.emissive?.getHex?.() ?? 0) === 0 ||
+				(material.emissiveIntensity ?? 0) === 0;
+			if (!painted) continue;
+			const shader = {
+				vertexShader: standardShader.vertexShader,
+				fragmentShader: standardShader.fragmentShader,
+				uniforms: {},
+			};
+			const splices = material.userData?.liverySplices;
+			const saved = splices ? { ...splices } : undefined;
+			material.onBeforeCompile(shader, null);
+			if (splices && saved) {
+				for (const key of Object.keys(splices)) delete splices[key];
+				Object.assign(splices, saved);
+			}
+			records.push([
+				material.name,
+				material.color.getHexString(),
+				Number(material.roughness).toFixed(6),
+				Number(material.metalness).toFixed(6),
+				Number(material.envMapIntensity ?? 1).toFixed(6),
+				shader.vertexShader,
+				shader.fragmentShader,
+			]);
+		}
+	});
+	return records.sort((a, b) =>
+		JSON.stringify(a).localeCompare(JSON.stringify(b)),
+	);
+}
+
+/**
+ * The SHA-256 digest of a hull root's painted standard materials and compiled
+ * shader sources, shared by `readHullSubject` in the browser and the headless
+ * calibration test.
+ */
+export async function paintedHullSha256(root, standardShader) {
+	const bytes = new TextEncoder().encode(
+		JSON.stringify(paintedHullRecords(root, standardShader)),
+	);
+	const digest = new Uint8Array(
+		await globalThis.crypto.subtle.digest("SHA-256", bytes),
+	);
+	return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
