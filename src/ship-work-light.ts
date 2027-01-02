@@ -117,7 +117,7 @@ function ownCopy(
 	copies: Map<THREE.Material, THREE.Material>,
 ): THREE.Material {
 	if (!(m instanceof THREE.MeshStandardMaterial)) return m;
-	if (m.userData.grimeSplices) {
+	if (m.userData.ownedByHull) {
 		patchMaterial(m);
 		return m;
 	}

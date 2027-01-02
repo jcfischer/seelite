@@ -106,6 +106,7 @@ test("plated copies keep live seams through yard lighting and leave the quality 
 		T.MeshStandardMaterial
 	>;
 	const m = plate.material;
+	delete m.userData.grimeSplices;
 	lightShipsByWorkLights(
 		[
 			{

@@ -108,14 +108,14 @@ function fieldFor(root: T.Group) {
 	if (box.isEmpty()) return;
 	const size = box.getSize(new T.Vector3());
 	const resolution = Math.max(size.x, size.y, size.z) / 160;
-	const step =
-		root.userData.hullId === "explorer"
-			? Math.max(resolution, EXPLORER_STUDY_STEP_KM)
-			: resolution;
+	// Preserve the approved low-contrast Explorer streaks https://github.com/jcfischer/seelite/issues/1835
+	const studyGrid = root.userData.hullId === "explorer";
+	const step = studyGrid
+		? Math.max(resolution, EXPLORER_STUDY_STEP_KM)
+		: resolution;
 	if (!step) return;
 	box.expandByScalar(step * 2);
-	if (root.userData.hullId === "explorer")
-		box.min.divideScalar(step).floor().multiplyScalar(step);
+	if (studyGrid) box.min.divideScalar(step).floor().multiplyScalar(step);
 	const [w, h, d] = box.getSize(size).divideScalar(step).ceil().toArray();
 	const bytes = new Uint8Array(w * h * d);
 	const texture = new T.Data3DTexture(bytes, w, h, d);
@@ -142,6 +142,7 @@ function grimeMaterial(
 	inheritHullQuality(source, mat);
 	const { log, splice } = makeSplicer("hull grime");
 	mat.userData.grimeSplices = log;
+	mat.userData.ownedByHull = true;
 	mat.customProgramCacheKey = () => source.customProgramCacheKey() + ":grime";
 	mat.onBeforeCompile = (shader, renderer) => {
 		source.onBeforeCompile(shader, renderer);
