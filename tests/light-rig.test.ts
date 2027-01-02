@@ -393,6 +393,21 @@ describe("the painted-hull luma calibration", () => {
 		);
 	});
 
+	test("a one-element material array on ungrouped geometry moves paintSha256", async () => {
+		const geometry = new THREE.BoxGeometry();
+		geometry.clearGroups();
+		const material = new THREE.MeshStandardMaterial();
+		const mesh = new THREE.Mesh<
+			THREE.BufferGeometry,
+			THREE.Material | THREE.Material[]
+		>(geometry, material);
+		const drawn = await paintedHullSha256(mesh, THREE.ShaderLib.standard);
+		mesh.material = [material];
+		expect(await paintedHullSha256(mesh, THREE.ShaderLib.standard)).not.toBe(
+			drawn,
+		);
+	});
+
 	test("an emissive material's colour is not part of paintSha256", async () => {
 		const root = baselineShip();
 		expect(

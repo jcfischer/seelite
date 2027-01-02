@@ -155,7 +155,7 @@ export const HULL_LUMA_CALIBRATION = Object.freeze({
 		modelSha256:
 			"da5018a56d79e1e754a833dda7011e490ccdb1f4273cfbc09929871ee6a8a441",
 		paintSha256:
-			"ecaf4aa6eef2efe4a5ce628c9797525a0627e188ae0c78a5519f5a29c9e296d8",
+			"bc4ed8b70ff9c9268046c35cfc8b9506a6446840810933698a74959af35647e9",
 	}),
 	ref: "node-1544",
 	peak: 233.92,
@@ -371,13 +371,7 @@ export const HULL_LUMA_FLOORS = Object.freeze(
 	),
 );
 
-/**
- * One record per mesh slot drawn with a painted standard material, sorted: the
- * mesh's name and size and the slot's ranges, so a material moved to other
- * geometry moves the subject key, then the material's values and compiled
- * standard-shader sources.
- */
-export function paintedHullRecords(root, standardShader) {
+function paintedHullRecords(root, standardShader) {
 	const compiled = new Map();
 	const compile = (material) => {
 		const cached = compiled.get(material);
@@ -414,6 +408,7 @@ export function paintedHullRecords(root, standardShader) {
 				object.name,
 				object.geometry.attributes.position?.count ?? 0,
 				object.geometry.index?.count ?? 0,
+				Array.isArray(object.material),
 				object.geometry.groups
 					.filter((group) => group.materialIndex === slot)
 					.map((group) => `${group.start}+${group.count}`)
