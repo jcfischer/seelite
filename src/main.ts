@@ -22,7 +22,9 @@ import {
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
 import { canvasTexture, gpuSources } from "./gpu-sources";
 import { mountPictureLine, PictureRestore } from "./picture-restore";
+import type { TextureLease } from "./held-textures";
 import { textureStreamer } from "./texture-stream";
+import { yardLightmaps } from "./yard-lightmaps";
 import {
 	type BridgeSeat,
 	type CabinId,
@@ -7735,10 +7737,11 @@ class Game {
 		}
 	}
 	get shipyardModelsSettled(): boolean {
-		return models.settled(SHIPYARD_MODELS);
+		return models.settled(SHIPYARD_MODELS) && yardLightmaps.idle;
 	}
-	loadShipyardsAfterBoot(): Promise<void> {
-		return models.wait(SHIPYARD_MODELS);
+	async loadShipyardsAfterBoot(): Promise<void> {
+		await models.wait(SHIPYARD_MODELS);
+		await yardLightmaps.settled();
 	}
 	get refineryModelsSettled(): boolean {
 		return models.settled(REFINERY_MODELS);
@@ -7752,6 +7755,8 @@ class Game {
 	loadOutpostsAfterBoot(): Promise<void> {
 		return models.wait(OUTPOST_MODELS);
 	}
+
+	private readonly incomingLights = new Set<TextureLease>();
 
 	/**
 	 * Rebuild every drawn station of `type` and `form` from its installed
@@ -7785,10 +7790,13 @@ class Game {
 				continue;
 			const live = () => this.stationVisuals.get(body.id) === previous;
 			const built = buildStationMesh(station, body.color);
+			if (built.light) this.incomingLights.add(built.light);
 			built.root.name = body.id;
 			paintNameplates(built, this.nameOfStation(body.id));
 			await this.warmInteriorKit(built.root, live);
 			if (live()) await this.prewarmStationPrograms(built.root);
+			if (live()) await built.light?.ready;
+			if (built.light) this.incomingLights.delete(built.light);
 			if (!live()) {
 				built.dispose();
 				continue;
@@ -7867,6 +7875,7 @@ class Game {
 		const view = loadingPanel("postcard models");
 		view({ kind: "loading", fraction: null });
 		await models.wait(ids);
+		await yardLightmaps.settled();
 		const failed = ids.filter((id) => models.state(id) === "failed");
 		if (failed.length) {
 			await requireModels(failed, view);
@@ -17288,8 +17297,11 @@ class Game {
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
 		this.stationActivity.detach();
-		for (const station of this.stationVisuals.values())
+		for (const light of this.incomingLights) light.release();
+		for (const station of this.stationVisuals.values()) {
+			station.light?.release();
 			this.departed.push(() => station.dispose());
+		}
 		if (!arriving) this.disposeDeparted();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
@@ -24148,6 +24160,7 @@ if (postcard) {
 	// A postcard of a field draws its rocks, not its points.
 	await game.modelInstalled("asteroids");
 	await game.whenSkyReady();
+	await yardLightmaps.settled();
 	game.clockHeld = true;
 	(window as unknown as { __seelite: Game }).__seelite = game;
 	const { mountPostcardViewer } = await import("./postcard-viewer");
@@ -24483,12 +24496,13 @@ if (postcard) {
 		);
 		game = new Game(worldSeed, null, askedSystem);
 	}
-	// The world is built: the loading panel or the overlay's line goes.
-	loading.view({ kind: "done" });
 	// Held until a store is attached or the player chooses (§11.2 step 4).
 	// Before the `interiors-full` wait: a probe boot that awaits the sliced
 	// install must not let the sim run through it (#843).
 	game.clockHeld = true;
+	await yardLightmaps.settled();
+	// The world is built: the loading panel or the overlay's line goes.
+	loading.view({ kind: "done" });
 	installedGame = game;
 	game.startModelQueue();
 	// Models adopted before construction already draw authored geometry.

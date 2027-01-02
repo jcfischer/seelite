@@ -14,6 +14,7 @@
  * ship-specific parts are gathered into a `ModelFamily` and everything else is
  * written against that.
  */
+import { textureStreamer } from "./texture-stream";
 import * as THREE from "three";
 
 import { HULL_IDS, type HullId } from "./hull";
@@ -334,6 +335,7 @@ export function mountModelViewer(): void {
 	renderer.toneMapping = THREE.ACESFilmicToneMapping;
 	renderer.toneMappingExposure = 1.35;
 	stage.append(renderer.domElement);
+	textureStreamer.attach(renderer);
 	const scene = new THREE.Scene();
 	const camera = new THREE.PerspectiveCamera(42, 1, 0.001, 10);
 	const key = new THREE.DirectionalLight(0xd5ecff, 3.2);

@@ -342,6 +342,13 @@ const OWNERS = Object.freeze({
 		"scripts/probe-chase-orbit.mjs",
 		"src/chase-orbit.ts",
 	],
+	"probe-yard-lightmaps.mjs": [
+		"scripts/probe-yard-lightmaps.mjs",
+		"src/held-textures.ts",
+		"src/shipyard-flight.ts",
+		"src/texture-stream.ts",
+		"src/yard-lightmaps.ts",
+	],
 	"probe-picture-restore.mjs": [
 		"scripts/probe-picture-restore.mjs",
 		"src/gpu-sources.ts",

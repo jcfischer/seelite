@@ -98,6 +98,23 @@ export class GpuSources {
 		this.keep(owner, { kind: "stream", refill });
 	}
 
+	forget(owner: object): void {
+		this.entries.delete(owner);
+	}
+
+	async decodeWhole(decode: () => Promise<ImageBitmap>): Promise<ImageBitmap> {
+		for (;;) {
+			const loss = this.losses;
+			try {
+				const bitmap = await decode();
+				if (loss === this.losses) return bitmap;
+				bitmap.close();
+			} catch (error) {
+				if (loss === this.losses) throw error;
+			}
+		}
+	}
+
 	restore(): Promise<boolean> {
 		this.losses++;
 		sampler = null;

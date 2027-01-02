@@ -257,7 +257,7 @@ describe("the streamer after a context loss", () => {
 		s.attach(r.three);
 		const old = picture();
 		const texture = s.allocate(bitmap(old));
-		const first = s.stream(bitmap(old), true, texture);
+		const first = s.stream(bitmap(old), texture);
 		s.step();
 		r.lose(true);
 		s.step();
@@ -305,11 +305,11 @@ describe("streamed textures through the owner and the streamer together", () => 
 	test("one finished and one half-filled both come back", async () => {
 		const { s, sources, keep, drain } = setup();
 		const [a, b] = [keep(), keep()];
-		const first = s.stream(bitmap(picture()), true, a);
+		const first = s.stream(bitmap(picture()), a);
 		s.step();
 		s.step();
 		await first;
-		const second = s.stream(bitmap(picture()), true, b);
+		const second = s.stream(bitmap(picture()), b);
 		s.step();
 		await sources.restore();
 		await drain(12);
@@ -321,7 +321,7 @@ describe("streamed textures through the owner and the streamer together", () => 
 	test("a second loss in the middle of a refill still ends filled", async () => {
 		const { s, sources, keep, drain } = setup();
 		const texture = keep();
-		const first = s.stream(bitmap(picture()), true, texture);
+		const first = s.stream(bitmap(picture()), texture);
 		s.step();
 		await sources.restore();
 		await drain(1);
@@ -336,7 +336,7 @@ describe("streamed textures through the owner and the streamer together", () => 
 		const { s, drain } = setup();
 		const [a, b] = [picture(), picture()];
 		const done = s.allocate(bitmap(a));
-		const first = s.stream(bitmap(a), true, done);
+		const first = s.stream(bitmap(a), done);
 		let fail!: (e: Error) => void;
 		void s.refill(done, () => new Promise((_, no) => (fail = no)));
 		s.step();
