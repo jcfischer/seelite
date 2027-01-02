@@ -46,6 +46,7 @@
  * *positions*, and a unit quaternion has no magnitude to lose precision in.
  */
 
+import { MERIDIAN_AVOIDANCE } from "./meridian-envelope";
 import {
 	type Galaxy,
 	type SystemRecord,
@@ -3193,6 +3194,15 @@ export function avoidanceSolids(
 	}
 	for (const station of solidStations(system)) {
 		const { pos } = bodyOf(system, station.id);
+		if (station.meridian) {
+			const vel = bodyVelocity(system, station.id, gameTime);
+			for (const { offset, radiusKm } of MERIDIAN_AVOIDANCE[station.meridian]) {
+				const centre = add(pos, offset);
+				if (inScan(centre, radiusKm))
+					solids.push({ id: station.id, pos: centre, vel, radiusKm });
+			}
+			continue;
+		}
 		const radiusKm = proxyReachKm(stationSolid(station));
 		if (!inScan(pos, radiusKm)) continue;
 		solids.push({

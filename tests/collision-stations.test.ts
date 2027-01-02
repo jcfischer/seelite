@@ -1545,7 +1545,7 @@ describe("collision.md §9.1.12: cruise and the station proxies (C5)", () => {
 	}, 60_000);
 	test("no cruise exit places a ship inside a proxy, and the legs through a non-target station are counted", () => {
 		const shipBox = hullSolid("miner")[0];
-		const measuredCorpusLegs = 522;
+		const measuredCorpusLegs = 506;
 		let legs = 0;
 		let exits = 0;
 		let insideAtExit = 0;

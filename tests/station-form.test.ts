@@ -142,8 +142,11 @@ describe("the draw", () => {
 			expect(contents.stations.map((s) => s.formId)).toEqual(again);
 			for (const station of contents.stations) {
 				stations++;
-				const expected =
-					station.type === "outpost" ? OUTPOST_FORM : forms[station.type];
+				const expected = station.meridian
+					? "a"
+					: station.type === "outpost"
+						? OUTPOST_FORM
+						: forms[station.type];
 				expect([station.id, station.formId]).toEqual([station.id, expected]);
 				expect(formsInPlay(station.type)).toContain(station.formId);
 			}

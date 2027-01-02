@@ -3,7 +3,7 @@ import { generateGalaxy, systemAt, clearLayoutCache } from "../src/galaxy";
 import { generateContents } from "../src/system";
 import { restoreWorld } from "../src/sim";
 
-test("every galaxy keeps all eligible hosts or adds just the highest-tech most populous system, with lower index breaking ties", () => {
+test("every galaxy keeps all eligible hosts or adds just the highest-tech system, with the system seed breaking ties", () => {
 	let empty = 0,
 		multiple = 0,
 		tied = 0;
@@ -15,17 +15,11 @@ test("every galaxy keeps all eligible hosts or adds just the highest-tech most p
 			);
 			const ranked = [...systems].sort(
 				(a, b) =>
-					b.displayTL - a.displayTL ||
-					b.population - a.population ||
-					a.index - b.index,
+					b.displayTL - a.displayTL || a.seed - b.seed || a.index - b.index,
 			);
 			if (!natural.length) {
 				empty++;
-				if (
-					ranked[0].displayTL === ranked[1].displayTL &&
-					ranked[0].population === ranked[1].population
-				)
-					tied++;
+				if (ranked[0].displayTL === ranked[1].displayTL) tied++;
 			}
 			if (natural.length > 1) multiple++;
 			expect(systems.filter((s) => s.meridianFallback)).toEqual(
@@ -61,4 +55,13 @@ test("Dianeres gains only a pair of visitor ports while its old postcard preserv
 	expect(current.bodies.slice(0, -2)).toEqual(
 		restoreWorld(3, 0, 24, 200, 11).system.bodies,
 	);
+});
+
+test("a lower seed cannot displace a higher-technology fallback", () => {
+	const { systems } = generateGalaxy(57, 1);
+	const [winner, rival] = [systems[4], systems[202]];
+	expect([winner.displayTL, winner.population]).toEqual([13, 54]);
+	expect([rival.displayTL, rival.population]).toEqual([12, 52]);
+	expect(rival.seed).toBeLessThan(winner.seed);
+	expect(systems.filter((s) => s.meridianFallback)).toEqual([winner]);
 });

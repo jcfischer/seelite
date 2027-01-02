@@ -4,7 +4,7 @@ The approved study is [#1104](https://github.com/jcfischer/seelite/issues/1104) 
 
 ## Flight contract
 
-A display technology level of at least 14 and population of at least 5.5 billion add one pair. If none qualify, the connected layout selects the highest display technology level, then the largest population, then the lowest system index. All originally eligible systems keep their pair. World 0x5ee11e now has ten hosts across its eight galaxies, including three new hosts. Seed 3 starts at the new host Dianeres (galaxy 0, system 24). The flight fixture is seed 5, galaxy 0, system 95 (Tibima).
+A display technology level of at least 14 and population of at least 5.5 billion add one pair. If none qualify, the connected layout selects the highest display technology level, then the lowest system seed, then the lowest system index. All originally eligible systems keep their pair. World 0x5ee11e now has ten hosts across its eight galaxies, including three new hosts. Seed 3 starts at the new host Dianeres (galaxy 0, system 24). The flight fixture is seed 5, galaxy 0, system 95 (Tibima).
 
 Each 30 km drum rotates at 0.057174 rad/s around its own longitudinal axis, giving 1 g at 3 km. Signs oppose each other. The two axes are 10 km apart and share a circular orbit at twice the primary planet's radius. The original stations retain their draws and orbits. The 5 km offsets are constant in the system frame, so the two slots share a velocity and fixed orientation. Layer selection uses the common midpoint. Detail selection uses distance to the individual port.
 
@@ -14,9 +14,9 @@ Generator 12 appends distinct carriers. Tests check pre-existing market identiti
 
 ## Verification
 
-The focused tests cover placement, scale, contact normals, proxy containment, computer obstacles, swept hull impacts, free passage, markets, traffic and migration. The cruise fixture exercises 522 legs including 106 new approaches. Formatting, lint, comment checks, wiring and build ran locally. Probe selection includes all 152 scripts because sim.ts is shared. The full browser run belongs to the daily job. Exact-head smoke, CI, Sage dispositions and any subsequent changes are recorded on the PR.
+The focused tests cover placement, scale, contact normals, proxy containment, computer obstacles, swept hull impacts, free passage, markets, traffic and migration. The cruise fixture exercises 506 legs including 90 new approaches. Formatting, lint, comment checks, wiring and build ran locally. Probe selection includes all 152 scripts because sim.ts is shared. The full browser run belongs to the daily job. Exact-head smoke, CI, Sage dispositions and any subsequent changes are recorded on the PR.
 
-A sweep of seeds 0–127 across all eight galaxies generated the actual station lists of 262,144 systems. The 411 qualifying hosts stayed put. Each of 683 previously empty galaxies gained exactly one host. Of 1,024 galaxies, 965 had one pair, 48 had two and 11 had three. The lowest observed host technology level was 12 and the lowest population 5.0 billion. The guarantee follows from the nonempty 256-system layout and deterministic ranking, independent of the sample.
+A sweep of seeds 0–127 across all eight galaxies generated the actual station lists of 262,144 systems. The 411 qualifying hosts stayed put. Each of 683 previously empty galaxies gained exactly one host. Of 1,024 galaxies, 965 had one pair, 48 had two and 11 had three. The lowest observed host technology level was 12 and the lowest population 4.8 billion. The guarantee follows from the nonempty 256-system layout and deterministic ranking, independent of the sample.
 
 On 1f95c4ad a hardware Chromium flight checked the new host Dianeres. Both halves changed render layers together. At 01 the manual approach reached the plane in 14.0 s. At 02 the computer started 4.8 km off-axis and 3.2 km ahead of the plane and reached it in 67.2 s. Both received clearance, completed docking, launched and returned to flight with zero impacts. Four stills and the recorded flight results are in the private fallback directory.
 

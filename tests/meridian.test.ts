@@ -9,6 +9,7 @@ import { marketRow, marketStationOf, stationCommodities } from "../src/market";
 import { MERIDIAN_CENTER_Z, meridianPhase } from "../src/meridian";
 import { buildMeridian } from "../src/meridian-mesh";
 import {
+	avoidanceSolids,
 	bodyVelocity,
 	flightPerformance,
 	makeSystem,
@@ -310,4 +311,33 @@ test("the pair reuses three texture sources and tears down each texture handle i
 	expect(disposed).toBe(0);
 	pair[1].dispose?.();
 	expect(disposed).toBe(4);
+});
+
+test("combat ships avoid the drum and bridge, with the fixed dock still in gun range", () => {
+	const system = makeSystem(host, 30);
+	const ports = system.contents.stations.filter((s) => s.meridian);
+	for (const port of ports) {
+		const pos = system.byId.get(port.id)!.pos;
+		const own = avoidanceSolids(system, 30, [pos]).filter(
+			(s) => s.id === port.id,
+		);
+		expect(own).toHaveLength(13);
+		for (const solid of own) {
+			expect(solid.vel).toEqual(bodyVelocity(system, port.id, 30));
+			expect(solid.pos.y).toBe(pos.y);
+		}
+		const drum = own.filter((s) => s.radiusKm === 3.6);
+		expect(drum).toHaveLength(11);
+		for (const [index, solid] of drum.entries()) {
+			expect(solid.pos.x).toBe(pos.x);
+			expect(solid.pos.z - pos.z).toBeCloseTo(-31.4 + 3 * index, 5);
+		}
+		const bridges = own.filter((s) => s.radiusKm === 2.55);
+		expect(bridges).toHaveLength(2);
+		for (const [index, solid] of bridges.entries()) {
+			expect(solid.pos.x - pos.x).toBeCloseTo(-port.meridian! * 2.5, 5);
+			expect(solid.pos.z - pos.z + 16.4).toBeCloseTo(index ? 15.59 : -15.59, 5);
+		}
+	}
+	expect(avoidanceSolids(system, 30, [{ x: 9e9, y: 0, z: 0 }])).toEqual([]);
 });

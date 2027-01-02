@@ -688,7 +688,7 @@ function meridianFallback(
 	galaxy: number,
 	attempt: number,
 ) {
-	let best;
+	const candidates = [];
 	for (const [index, pos] of positions.entries()) {
 		const candidate = polityFromPosition(
 			worldSeed,
@@ -698,19 +698,15 @@ function meridianFallback(
 			pos,
 		);
 		if (meridianEligible(candidate)) return undefined;
-		if (
-			!best ||
-			candidate.displayTL > best.displayTL ||
-			(candidate.displayTL === best.displayTL &&
-				candidate.population > best.population)
-		)
-			best = {
-				index,
-				displayTL: candidate.displayTL,
-				population: candidate.population,
-			};
+		candidates.push({
+			index,
+			displayTL: candidate.displayTL,
+			seed: candidate.seed,
+		});
 	}
-	return best!.index;
+	return candidates.sort(
+		(a, b) => b.displayTL - a.displayTL || a.seed - b.seed,
+	)[0].index;
 }
 /**
  * One system record, from its position in the cluster.

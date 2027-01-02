@@ -63,3 +63,29 @@ export function meridianEnvelope(side: MeridianSide, plane: number) {
 	});
 	return { boxes, hub };
 }
+
+function meridianAvoidance(side: MeridianSide) {
+	const drum = Array.from({ length: 11 }, (_, index) => ({
+		offset: {
+			x: 0,
+			y: 0,
+			z: MERIDIAN_CENTER_Z + (index - 5) * (MERIDIAN_LENGTH_KM / 10),
+		},
+		radiusKm: 3.6,
+	}));
+	for (const z of [
+		MERIDIAN_CENTER_Z - MERIDIAN_BRIDGE_Z,
+		MERIDIAN_CENTER_Z + MERIDIAN_BRIDGE_Z,
+	]) {
+		drum.push({
+			offset: { x: (-side * MERIDIAN_OFFSET_KM) / 2, y: 0, z },
+			radiusKm: 2.55,
+		});
+	}
+	return drum;
+}
+
+export const MERIDIAN_AVOIDANCE = {
+	[-1]: meridianAvoidance(-1),
+	1: meridianAvoidance(1),
+} as const;
