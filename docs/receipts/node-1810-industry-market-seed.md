@@ -259,4 +259,66 @@ are `/tmp/node1810-build-final.log`, `/tmp/node1810-format-final.log`,
 `origin/main` remains an ancestor of the branch; no fetch or base merge was
 needed. The last receipt commit changes prose only.
 
+## Sage round 1 follow-up
+
+Review of `7dfeac9d8ff1083493bad21c3793d697110a0f7f` found two duplicated
+fixture inputs and one redundant expectation wrapper. All three findings are
+addressed at `26d08804b054ea51479cddaf95b690757bcc55b4`.
+`INPUT_DEMAND_T` now supplies both the receiving refinery's initial demand and
+the reported input. `marketSeedDeficits`, beside `freightVoyage`, supplies the
+same dated origin and destination deficits to the browser checkpoint and the
+unit regression. Each caller retains its own clock. The freight-loss
+expectation now takes `Object.fromEntries` directly.
+
+Before and after the extraction, this affected-file command passed 93 tests
+with 615 assertions:
+
+```sh
+bun test tests/industry-market-seed.test.ts tests/supply-step.test.ts tests/industry-balance.test.ts tests/yardflight.test.ts tests/unload-freight.test.ts
+```
+
+Output is `/tmp/node1810-review-before-tests.log` and
+`/tmp/node1810-review-after-tests.log`. The checkpoint, supply report and full
+industrial journey were serialized before and after with this command,
+redirected respectively to `/tmp/node1810-review-before.json` and
+`/tmp/node1810-review-after.json`:
+
+```sh
+bun -e 'import {marketSeedCheckpoint, industrialJourney} from "./scripts/lib/industrial-journey"; import {supplyStepReport} from "./scripts/measure-supply-step"; console.log(JSON.stringify({checkpoint:marketSeedCheckpoint(),supply:supplyStepReport(),journey:industrialJourney()}, (_,v) => typeof v === "bigint" ? v.toString() : v));'
+cmp /tmp/node1810-review-before.json /tmp/node1810-review-after.json
+```
+
+The comparison exits zero: the fixture outputs are byte-identical. Existing
+measurements above are unchanged.
+
+On the committed follow-up revision, selection ran before browser work:
+
+```sh
+npm run probe:select -- --base origin/main --head HEAD
+PROBE_CONCURRENCY=1 npm run probe:smoke -- --base origin/main --head HEAD
+```
+
+The diagnostic selector reports 104 of 150 probes. The smoke gate passed
+5/5 in 382 s: industrial journey, station route traffic, boot, production
+boot and live cockpit, on ANGLE Metal / Apple M5 Pro. This is selected
+coverage. Logs are `/tmp/node1810-review-selection-final.log` and
+`/tmp/node1810-review-smoke.log`.
+
+The required host command then ran once on that same revision:
+
+```sh
+npm test && MUTATION_CONCURRENCY=4 npm run test:mutation:changed
+```
+
+It exits zero: 13,290 tests pass across 781 files, with zero failures,
+222 snapshots and 20,396,911 assertions. Mutation checks cover four runtime
+files and kill all six mutants, with zero survivors and zero timeouts.
+Output is `/tmp/node1810-review-full-tests.log`; reports are retained at
+`/tmp/node1810-review-mutation-reports/index.html`.
+Build, formatting, lint and comment lint also pass; logs are
+`/tmp/node1810-review-build.log`, `/tmp/node1810-review-format.log`,
+`/tmp/node1810-review-lint.log` and `/tmp/node1810-review-comments.log`.
+`origin/main` remains an ancestor. The final receipt commit changes prose only;
+the supervisor still owns pushing and opening the pull request.
+
 The worktree remains available to the supervisor for pushing and review.
