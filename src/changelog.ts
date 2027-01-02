@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2027-01-02",
+		node: 1830,
+		text: "In chase view, you can see shadows where the engines meet the hull.",
+	},
+	{
 		date: "2027-01-01",
 		text: "The interceptor, freighter, explorer, tug and prospector now have the Courier's three-screen cockpit, and you can talk to ships and stations from all of them.",
 		node: 1716,
