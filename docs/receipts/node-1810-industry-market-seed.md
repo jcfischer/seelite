@@ -168,5 +168,95 @@ The diagnostic full selector selected 104 of 150 probes, recorded in
 run the full suite. Only the node's two probes and required smoke gate run.
 The standing ten-minute gap between GPU lock acquisitions is observed.
 
-Final browser and host-gate results will be recorded here after execution.
+The initial four-probe smoke run at `b8234b32c30c2084a575387afab8cc6297cf2666`
+passed boot, production boot and live cockpit. Its new shelf read happened
+while freight catch-up was pending. The probe now advances the real Traffic
+barrier before reading the cockpit; it does not bypass that barrier. The
+subsequent sequential two-probe run at
+`7a477aa8acd4e3be5454dbc8bac6871b34d18620` showed the actual shelf and ledger
+agreeing at 3 t before, 3 t loaded and zero after. Its reload assertion then
+exposed a locator bound to the closed page, now resolved against the new page.
+Raw output is `/tmp/node1810-node-probes.log`; the earlier smoke output is
+`/tmp/node1810-smoke-before-barrier.log`.
+
+Station traffic's asynchronous selection fixture moved from system 0 to
+system 2. Under the old draw system 0 had a 1 t Machinery incident; the
+corrected draw has no eligible consignment there. System 2 has a Machinery
+consignment under both conventions. This availability change is retained,
+not patched by inventing cargo or expanding eligible goods. The comparisons
+are `/tmp/node1810-worker-fixtures-before.jsonl` and
+`/tmp/node1810-worker-fixtures-after.jsonl`. The worker regression also requires
+a non-null selection.
+
+The docking replay now compares the whole freight state at the same clock:
+the saved checkpoint advanced to the observed reload time versus the actual
+reloaded world. Previously it compared different times. A one-second control
+in `/tmp/node1810-recovery-reload-control.json` changes origin ore from -50 to
+-49 through recovery while retaining the same 55 t delivery and cursor.
+Full-state equality remains required; no duplicate credit is allowed.
+
+The final browser gate ran on
+`796a57020a239fd75fd9bb669dd2196b21a3ea01`:
+
+```sh
+npm run probe:select -- --base origin/main --head HEAD
+PROBE_CONCURRENCY=1 npm run probe:smoke -- --base origin/main --head HEAD
+```
+
+It passed 5/5: industrial journey, station route traffic, boot, production
+boot and live cockpit. This is selected coverage, not a full-suite pass.
+The renderer was ANGLE Metal on Apple M5 Pro. Output is
+`/tmp/node1810-smoke-final.log`; selection is
+`/tmp/node1810-selection-final.log`. The full industrial journey reloads with
+51,504.32 Cr, versus the historical receipt's 51,499.22 Cr. Its pilot buys one
+Machinery tonne before departure, leaving 34 t for the freighter. Its intact,
+missed and repaired yard receipts are 23, 20 and 23 t, and the corresponding
+shelves 51, 48 and 51 t. These differ from the separate 35 t controlled supply
+comparison above because the pilot competes for the same stock.
+
+The required host command was started once:
+
+```sh
+npm test && MUTATION_CONCURRENCY=4 npm run test:mutation:changed
+```
+
+The full unit run reported 13,285 pass and five failures across 781 files,
+with 222 snapshots and 20,396,893 assertions. All five failures were in the
+affected measurement-fixture tests: the old 8 t load expectation in
+`tests/launchtrade.test.ts`, two old-stock arrangements in
+`tests/supply-step.test.ts`, and the old journey quantities and cash in
+`tests/yardflight.test.ts`. The supply cases now arrange a two-tonne residual
+against the actual load and leave exactly one tonne of origin stock. Their
+settlement, notice, cost-basis and duplicate-refusal assertions remain.
+
+After those test-only corrections, this focused command passed 21/21 with
+184 assertions:
+
+```sh
+bun test tests/launchtrade.test.ts tests/supply-step.test.ts tests/yardflight.test.ts
+```
+
+The full suite was not repeated. All other test files passed in that run.
+Because its unit exit stopped the `&&` chain, the mutation phase was resumed
+separately on the clean committed head
+`b47396aa4f5012c77fb78394b80377b622c4539f`:
+
+```sh
+MUTATION_CONCURRENCY=4 npm run test:mutation:changed
+```
+
+It passed: four runtime files, six mutants, zero survivors and zero timeouts.
+Output is `/tmp/node1810-mutation.log`; reports were retained at
+`/tmp/node1810-mutation-reports/index.html`. The full unit output is
+`/tmp/node1810-full-tests.log`, and the corrected-file output is
+`/tmp/node1810-corrected-files.log`. The new seed regression separately passes
+8/8 with 65 assertions in `/tmp/node1810-regression-final.log`.
+
+`npm run build`, `npm run format:check`, `npm run lint` and
+`npm run lint:comments` all pass on the final code and test changes. Their logs
+are `/tmp/node1810-build-final.log`, `/tmp/node1810-format-final.log`,
+`/tmp/node1810-lint-final.log` and `/tmp/node1810-comments-final.log`.
+`origin/main` remains an ancestor of the branch; no fetch or base merge was
+needed. The last receipt commit changes prose only.
+
 The worktree remains available to the supervisor for pushing and review.
