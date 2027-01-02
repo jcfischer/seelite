@@ -380,7 +380,17 @@ async function flushBlock(browser, { refineries, arm, fixture, scene, pair }) {
 	page.on("pageerror", (e) => errors.push(e.message));
 	await installViewPlacement(page);
 	await page.bringToFront();
-	await page.goto(pageUrl(fixture));
+	await page.goto(
+		gameUrl(origin, {
+			seed: fixture.seed,
+			system: fixture.system,
+			"no-save": true,
+			"models-full": true,
+			voices: "formant",
+			raider: "off",
+			cinematic: false,
+		}),
+	);
 	await bootedGame(page, 180000);
 	const renderer = await assertPlayersRenderer(page, "industry");
 	await page.waitForFunction(
@@ -445,17 +455,6 @@ async function measureFlushes(browser, fixtures) {
 	);
 }
 
-const pageUrl = (fixture) =>
-	gameUrl(origin, {
-		seed: fixture.seed,
-		system: fixture.system,
-		"no-save": true,
-		"models-full": true,
-		voices: "formant",
-		raider: "off",
-		cinematic: false,
-	});
-
 async function block(
 	browser,
 	{ refineries, replay, pair, fixture, scene, profile = false },
@@ -470,7 +469,17 @@ async function block(
 	page.on("pageerror", (e) => errors.push(e.message));
 	await installViewPlacement(page);
 	await page.bringToFront();
-	await page.goto(pageUrl(fixture));
+	await page.goto(
+		gameUrl(origin, {
+			seed: fixture.seed,
+			system: fixture.system,
+			"no-save": true,
+			"models-full": true,
+			voices: "formant",
+			raider: "off",
+			cinematic: false,
+		}),
+	);
 	await bootedGame(page, 180000);
 	const renderer = await assertPlayersRenderer(page, "industry");
 	await page.waitForFunction(
