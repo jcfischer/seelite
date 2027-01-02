@@ -376,3 +376,118 @@ spike evidence from commits, and this worker may not publish externally; externa
 artifact publication remains with the supervisor. The measured extra authority
 work could exceed slower hardware's available headroom; no slower-host result
 or universal pacing guarantee is claimed.
+
+### Refactored harness validation
+
+At implementation revision `9a66d56c76e8e311331e2118637688df2c6bcb3b`, the
+required hardware command exited 0 again with 48 valid blocks, six pairs for
+each scene/count, 11,520 intervals and all 6,624 strict >16.7 ms overruns
+retained. All blocks had exact serialized equality, resumed game time and no
+page/shader errors. All flight blocks drew 240 frames; all docked blocks
+reused the static 3D frame. This is validation of the refactored harness, not
+a replacement quiet-host comparison: one-minute load ranged 2.43–11.46
+(p50 4.56), and a process-name/CPU snapshot recorded multiple
+other Bun processes. No other tests or model review were started by this
+worker during collection. The original lower-load comparison remains the
+primary pacing evidence. Slower hardware remains untested.
+
+| Scene | Refineries | Arm | n | p50 ms | p95 ms | Maximum ms | >16.7 | >25 | Resumption p50 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| flight | 1 | control | 1440 | 16.70 | 17.90 | 18.70 | 787 | 0 | 17.10 |
+| flight | 1 | replay | 1440 | 16.70 | 18.00 | 18.70 | 727 | 0 | 383.90 |
+| flight | 4 | control | 1440 | 16.70 | 18.00 | 18.70 | 720 | 0 | 17.30 |
+| flight | 4 | replay | 1440 | 16.70 | 17.90 | 18.70 | 701 | 0 | 1517.20 |
+| docked | 1 | control | 1440 | 16.70 | 50.40 | 83.30 | 972 | 395 | 86.40 |
+| docked | 1 | replay | 1440 | 16.70 | 50.10 | 83.60 | 967 | 345 | 460.00 |
+| docked | 4 | control | 1440 | 16.70 | 50.40 | 84.20 | 929 | 381 | 87.10 |
+| docked | 4 | replay | 1440 | 16.70 | 50.10 | 68.40 | 821 | 241 | 1587.00 |
+
+Resumption is authority readiness in flight and a real market quote while
+docked. Every replay used the same 23/91 production-bearing calls as before
+refactoring. Flight replay authority maxima were 3.40/4.00 ms for
+one/four refineries. Docked baseline authority maxima were 83.20/78.60 ms;
+replay maxima were 83.50/78.40 ms. These compound-call maxima do not isolate
+production from resumed ordinary authority work.
+
+| Scene | Refineries | Extra >16.7, pairs 0–5 | Extra >25, pairs 0–5 |
+| --- | ---: | --- | --- |
+| flight | 1 | -28, 10, -34, 30, -23, -15 | 0, 0, 0, 0, 0, 0 |
+| flight | 4 | -22, -7, -35, 35, 27, -17 | 0, 0, 0, 0, 0, 0 |
+| docked | 1 | -12, 7, 0, 6, -18, 12 | -10, -5, -10, -8, -5, -12 |
+| docked | 4 | -6, -32, -23, -38, -10, 1 | -24, -24, -23, -22, -22, -25 |
+
+Exact commands, after selection on the implementation revision:
+
+```sh
+npm run probe:select -- --base origin/main --head HEAD
+SEELITE_PROBE_RENDERER=hardware INDUSTRY_FRAME_LOG=/tmp/node-1809-round1-blocks.jsonl node scripts/measure-industry-frames.mjs > /tmp/node-1809-round1-paired.json 2> /tmp/node-1809-round1-paired.log
+bun scripts/measure-industry.ts > /tmp/node-1809-round1-industry.json 2> /tmp/node-1809-round1-industry.log
+```
+
+Selection expanded to all 150 probes because the added measurement helper
+paths have no declared dependency owner. The required gate is smoke; the full
+browser suite was not run. LFS pull exited 0 with the existing checkout-skipped
+warning; no git configuration was changed. A launch directed straight into
+the Soma archive was rejected by an automatic private-context hook before
+execution. Retrying with project-only temporary capture paths ran successfully;
+only project measurement artifacts were copied into the local archive afterward.
+
+The rerun files are copied to
+`/Users/fischer/.soma/outputs/seelite-node-1809/review-round-1/rerun/`, including
+all raw intervals, overruns, profile, diagnostic, image, process snapshot and
+industry corpus. SHA-256 identifies the original and rerun raw blocks:
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `baseline/final-blocks.jsonl` | `6877350174f152ced0f2b4970f1186b7de16ddecb2700eaf6c6cba28ab4ea40d` |
+| `rerun/blocks.jsonl` | `038bc3834e26b66817f4c8e3ca9af455c48f294d7c103ef6ffd905e551d13b7c` |
+
+The public-artifact limitation stated above applies to these copies too.
+
+### Round-one delivery gates
+
+The executable revision is `9a66d56c76e8e311331e2118637688df2c6bcb3b`, with
+base `408d53496a3a84073969b760c7d8330c4c3ff93e`. The remaining commit only
+updates this receipt. All tests and gates ran on this host.
+
+```sh
+npm test > /tmp/node-1809-round1-full-tests.log 2>&1 && MUTATION_CONCURRENCY=4 npm run test:mutation:changed >> /tmp/node-1809-round1-full-tests.log 2>&1
+MUTATION_CONCURRENCY=4 npm run test:mutation:changed > /tmp/node-1809-round1-mutation.log 2>&1
+npm run probe:select -- --base origin/main --head HEAD > /tmp/node-1809-round1-selection-final.log
+SEELITE_PROBE_RENDERER=hardware npm run probe:smoke -- --base origin/main --head HEAD > /tmp/node-1809-round1-smoke.log 2>&1
+```
+
+The full unit command ran once and passed: 13,306 tests across 783 files,
+zero failures, 222 snapshots and 20,408,895 assertions in 1,245.43 seconds.
+Its chained mutation invocation refused the pending receipt edit with exit 2
+before running any mutants. That edit was saved outside the checkout and the
+receipt restored from the implementation commit. The standalone mutation
+retry then exited 0 from the clean checkout: zero changed production files,
+mutants, survivors or timeouts. The unit suite was not repeated. This is not
+a production mutation-score claim.
+
+The hardware smoke gate exited 0: **3/3 gating probes passed in 229 seconds**,
+with peak load 4.7 on 18 cores. It first waited 115 seconds for another
+worktree's GPU lock; that wait is outside the reported probe duration. More
+than 20 minutes elapsed after the measurement released our previous lock.
+Boot passed in 123.8 seconds, production-boot in 28.8 seconds and live-cockpit
+in 105.6 seconds. Live-cockpit ran alone. Exactly 147 of 150 probes were not
+run: this is selected smoke coverage, not a full-suite pass.
+
+The 14 targeted tests passed, including all three measurement-reporting
+regressions and the failing frozen-clock budget control. `npx tsc --noEmit`,
+`npm run build`, `npm run lint:comments`, `npm run lint`, `npm run format:check`
+and `git merge-base --is-ancestor origin/main HEAD` exited 0. The new
+reporting cases had first produced two failures before the empty-sample
+guards and passed afterward. No `src/` file changed.
+
+Gate output is copied alongside the archived original evidence under
+`/Users/fischer/.soma/outputs/seelite-node-1809/review-round-1/`, with the
+`node-1809-round1-` filename prefix. These remain local and unpublished;
+this worker has not pushed, opened a PR or changed graph nodes. The worktree
+remains for the supervisor's test and push. Receipt-only coverage carry can
+be checked with:
+
+```sh
+npm run probe:select -- --base 9a66d56c76e8e311331e2118637688df2c6bcb3b --head HEAD
+```
