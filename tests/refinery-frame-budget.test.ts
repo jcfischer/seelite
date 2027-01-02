@@ -133,6 +133,7 @@ test("an expensive live step keeps the clock and quotes suspended until replay r
 			"advanceShipmentClock",
 			"updateTrafficAuthority",
 			"freightPending",
+			"settleFreight",
 			"dockedStationContext",
 		],
 		{
