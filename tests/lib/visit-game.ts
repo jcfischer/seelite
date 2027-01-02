@@ -224,6 +224,7 @@ export function visitGame(seed: number, systemIndex: number) {
 		},
 		startDockedAtHome: () => true,
 		cancelSpoolUp() {},
+		settleDockedFreight() {},
 		dropOut() {},
 		...Object.fromEntries(
 			[

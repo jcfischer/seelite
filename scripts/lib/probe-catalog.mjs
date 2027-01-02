@@ -587,6 +587,17 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-yard-lightmaps.mjs",
+			"Jumps between systems with no shipyard and with each shipyard form, twice round, and counts the lightmap-sized textures the WebGL context holds: each system holds only its own yards' lightmaps, a jump never holds two systems' at once, and after a lost context only the ones in use come back.",
+			[
+				"shipyard",
+				"streamed lightmaps",
+				"graphics memory",
+				"jump",
+				"context loss",
+			],
+		),
+		entry(
 			"probe-picture-restore.mjs",
 			"Blanks every decoded image and painted canvas the scene draws with, loses and restores the WebGL context, and checks that each picture is read or painted again, the view is as bright as before, and the clock is held until then.",
 			[
@@ -1280,6 +1291,11 @@ export const PROBE_CATALOG = Object.freeze(
 				"SaveStore.commit",
 				"dock checkpoint",
 			],
+		),
+		entry(
+			"probe-docked-screen.mjs",
+			"Docks and steps the game while freighters come and go, and checks that the station screen is there after every step and that a focused tab and market button keep their focus.",
+			["station console", "docked", "freight", "keyboard focus"],
 		),
 		entry(
 			"probe-refinery-quote.mjs",
