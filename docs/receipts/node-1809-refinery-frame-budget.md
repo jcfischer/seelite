@@ -491,3 +491,74 @@ be checked with:
 ```sh
 npm run probe:select -- --base 9a66d56c76e8e311331e2118637688df2c6bcb3b --head HEAD
 ```
+
+## Base merge pass, 2027-01-02
+
+Merged `origin/main` at `e0fefe9cac01851ab17ebfb8b12822741e0a0d1e`
+without conflicts, in merge commit
+`b4c3b975`. The merge preserves both the node's measurement changes and
+main's docked-freight settlement and shipyard-lightmap changes.
+
+The live budget test's extracted Game fixture needed the new real
+`settleFreight` method introduced by main. Before that fixture update,
+`bun test tests/refinery-frame-budget.test.ts` reported three passes and
+one failure: `this.settleFreight is not a function`. Commit
+`b55a51ee38b9b7159263a16992ba5cd191a4a9ab` adds the method to the fixture.
+No production code changed in this pass.
+
+Commands on this host:
+
+```sh
+git merge --no-edit origin/main
+bun test tests/refinery-frame-budget.test.ts tests/refinery-catchup.test.ts tests/refinery-frame-measurement.test.ts
+npx tsc --noEmit
+npm test && MUTATION_CONCURRENCY=4 npm run test:mutation:changed
+git lfs pull
+bun test tests/shipyard-lightmaps.test.ts --timeout=60000
+bun test tests/gantry-truss.test.ts tests/shipyard-lightmaps.test.ts --timeout=60000
+bun test tests/shipyard-flight-asset.test.ts tests/station-visuals.test.ts tests/shipyard-lightmaps.test.ts --timeout=60000
+git diff --quiet origin/main HEAD -- src scripts/lib/shipped-glb.ts scripts/lib/shipped-shipyards.ts tests/station-proxy.test.ts tests/shipyard-lightmaps.test.ts bunfig.toml
+bun test tests/station-proxy.test.ts tests/shipyard-lightmaps.test.ts --timeout=60000
+MUTATION_CONCURRENCY=4 npm run test:mutation:changed
+git merge-base --is-ancestor origin/main HEAD
+git diff --check
+```
+
+The 14 targeted refinery tests passed, with 12,086 assertions. Typecheck
+exited 0. The full unit suite ran once: 13,321 passes, four failures,
+222 snapshots and 20,409,041 assertions across 785 files in 1,439.12 seconds.
+It started after the merge; the fixture update was committed while it ran,
+before it reached the budget file. All four budget tests passed in the full
+run, including the expensive live step's resumed clock and quote guard.
+
+The four failures were all 60-second timeouts in
+`tests/shipyard-lightmaps.test.ts`: the three `yard a/b/c: dark, lit, and freed
+with its last yard` cases and `the stand-in and the lightmap are never freed
+by a yard's own teardown`. They reproduce with base-identical code: the
+`git diff --quiet` command above exited 0, and running `station-proxy`
+before the lightmap tests gave 67 passes and the same four timeouts in
+272.58 seconds. This is a base-equivalent reproduction in this checkout,
+not a separate checkout of the base commit. The earlier proxy tests build
+authored yards without disposing their meshes, leaving the shared lightmap
+loader waiting for a headless renderer before the later tests replace its
+load function. The lightmap tests alone passed 4/4; with `gantry-truss`
+they passed 8/8; the flight-asset, station-visuals and lightmap combination
+passed 73/73. No workaround was applied to the base's lightmap code or tests.
+LFS pull exited 0 with the existing checkout-skipped warning; git
+configuration was not changed.
+
+The unit failure prevented the chained mutation command from starting.
+Its separate invocation on clean revision `b55a51ee` exited 0: zero changed
+production files, mutants, survivors or timeouts. The ancestor check and
+diff whitespace check exited 0. This is not a production mutation-score
+claim. The full unit summary is saved at
+`/tmp/node-1809-base-merge-tests-summary.log`; the focused reproductions at
+`/tmp/node-1809-base-lightmap-proxy.log` and
+`/tmp/node-1809-base-lightmap-order.log`; the mutation output at
+`/tmp/node-1809-base-merge-mutation.log`.
+
+This pass only merges the base and repairs its fixture integration. No new
+browser gate or performance measurement was run; the earlier receipt's
+browser evidence remains tied to its recorded revisions. The next Sage
+round reviews the merged branch. The assigned worktree remains for the
+supervisor's verification and push.
