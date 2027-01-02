@@ -374,6 +374,8 @@ async function flushBlock(browser, { refineries, arm, fixture, scene, pair }) {
 		viewport: { width: 1440, height: 900 },
 		deviceScaleFactor: 2,
 	});
+	const t = tally();
+	t.watchShaders(page, "industry");
 	const errors = [];
 	page.on("pageerror", (e) => errors.push(e.message));
 	await installViewPlacement(page);
@@ -395,7 +397,8 @@ async function flushBlock(browser, { refineries, arm, fixture, scene, pair }) {
 		fixture,
 	});
 	await page.close();
-	if (errors.length) result.failures.push(errors.join(", "));
+	if (t.failures || errors.length)
+		result.failures.push("page or shader errors " + errors.join(", "));
 	return { scene, pair, renderer, loadBefore, loadAfter: loadavg(), ...result };
 }
 
