@@ -57,7 +57,12 @@ test("plated copies keep live seams through yard lighting and leave the quality 
 	)!;
 	await ready;
 	tex.dispose();
-	expect(tex.image.data.byteLength).toBeLessThan(6000000);
+	const dish = root.getObjectByName("explorer-dish") as T.Mesh<
+		T.BufferGeometry,
+		T.MeshStandardMaterial
+	>;
+	expect(dish.material.userData.grimeSplices).toBeUndefined();
+	expect(tex.image.data.byteLength).toBeLessThan(10000);
 	const plate = root.getObjectByName("explorer-fuselage") as T.Mesh<
 		T.BufferGeometry,
 		T.MeshStandardMaterial

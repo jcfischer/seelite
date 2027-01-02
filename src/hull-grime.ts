@@ -78,9 +78,13 @@ function receiver(m: T.Object3D): m is T.Mesh {
 		m instanceof T.Mesh &&
 		!(m instanceof T.InstancedMesh) &&
 		m.name !== "hull-number" &&
+		!m.name.includes("-dish") &&
 		!m.name.endsWith("-exhaust")
 	);
 }
+
+const EXPLORER_STUDY_STEP_KM = 1 / 224;
+
 export function installGrime(root: T.Group, throats: readonly Throat[]) {
 	root.updateWorldMatrix(true, true);
 	const inverse = root.matrixWorld.clone().invert();
@@ -94,10 +98,17 @@ export function installGrime(root: T.Group, throats: readonly Throat[]) {
 				.applyMatrix4(inverse.clone().multiply(m.matrixWorld)),
 		);
 	});
+	if (box.isEmpty() || !throats.length) return;
 	const size = box.getSize(new T.Vector3());
-	const step = Math.max(size.x, size.y, size.z) / 160;
-	if (!step || !throats.length) return;
+	const resolution = Math.max(size.x, size.y, size.z) / 160;
+	const step =
+		root.userData.hullId === "explorer"
+			? Math.max(resolution, EXPLORER_STUDY_STEP_KM)
+			: resolution;
+	if (!step) return;
 	box.expandByScalar(step * 2);
+	if (root.userData.hullId === "explorer")
+		box.min.divideScalar(step).floor().multiplyScalar(step);
 	const [w, h, d] = box.getSize(size).divideScalar(step).ceil().toArray();
 	const bytes = new Uint8Array(w * h * d);
 	const texture = new T.Data3DTexture(bytes, w, h, d);
