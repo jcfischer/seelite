@@ -5,13 +5,16 @@ import { money } from "../src/exact-amount";
 import { FreighterIncident, refineryBacklog } from "../src/freighter-incident";
 import { MARKET_PERIOD_MIN } from "../src/market";
 import {
+	DEFERRED_SAVE_SCHEMA_VERSION,
 	newCommanderRecord,
 	parseSave,
+	SAVE_SCHEMA_VERSION,
 	type SaveEnvelope,
 	savedClock,
 	serializeSave,
 } from "../src/save-envelope";
 import {
+	CommanderCatalog,
 	memorySaveBackend,
 	memorySlotLocks,
 	SAVE_COMMIT_TIMEOUT_MS,
@@ -114,7 +117,7 @@ function game(
 
 type Subject = ReturnType<typeof game>;
 
-function productionRuns<T>(work: () => T, onRun?: () => void) {
+function countProduction(onRun?: () => void) {
 	const prototype = advanceWorldSteps.prototype as unknown as {
 		next?: (...args: unknown[]) => IteratorResult<unknown>;
 	};
@@ -128,10 +131,29 @@ function productionRuns<T>(work: () => T, onRun?: () => void) {
 		}
 		return step;
 	};
+	return {
+		runs: () => runs,
+		stop: () => {
+			delete prototype.next;
+		},
+	};
+}
+
+function productionRuns<T>(work: () => T, onRun?: () => void) {
+	const counter = countProduction(onRun);
 	try {
-		return { value: work(), runs };
+		return { value: work(), runs: counter.runs() };
 	} finally {
-		delete prototype.next;
+		counter.stop();
+	}
+}
+
+async function productionRunsThrough<T>(work: () => Promise<T>) {
+	const counter = countProduction();
+	try {
+		return { value: await work(), runs: counter.runs() };
+	} finally {
+		counter.stop();
 	}
 }
 
@@ -244,6 +266,15 @@ test("loss history and deliveries survive a deferred flush", () => {
 	).toBeDefined();
 });
 
+test("the counter covers work after the first await", async () => {
+	const { world, target } = fixture(1);
+	const { runs } = await productionRunsThrough(async () => {
+		await Promise.resolve();
+		return advanceTo(world, target);
+	});
+	expect(runs).toBe(RUNS_PER_REFINERY);
+});
+
 describe("the store over a backlog", () => {
 	const { world, record, target } = fixture(4);
 	const expected = serializeWorld(advanceTo(world, target));
@@ -350,10 +381,10 @@ describe("the store over a backlog", () => {
 		await h.store.flush("undock");
 		h.subject.world.gameTime = target;
 		h.subject.updateTrafficAuthority();
-		const { value: restored, runs } = productionRuns(() =>
+		const { value: restored, runs } = await productionRunsThrough(() =>
 			h.store.revertToLastDocked({ permadeath: false }, "destroyed"),
 		);
-		const save = (await restored)!;
+		const save = restored!;
 		expect(runs).toBe(0);
 		expect(save.commander.clockS).toBe(target);
 		expect(await h.saved()).toEqual(save);
@@ -379,6 +410,32 @@ describe("the saved clock", () => {
 	const plain = (): SaveEnvelope => ({
 		world: visit(world, 0, record.index),
 		commander: newCommanderRecord("courier", { systemIndex: record.index }),
+	});
+
+	test("only a deferred save is written under the newer version", () => {
+		expect(serializeSave(plain()).saveSchemaVersion).toBe(SAVE_SCHEMA_VERSION);
+		const deferred = plain();
+		deferred.commander.clockS = target;
+		expect(serializeSave(deferred).saveSchemaVersion).toBe(
+			DEFERRED_SAVE_SCHEMA_VERSION,
+		);
+		const relabelled = reseal(deferred, (body) => {
+			body.saveSchemaVersion = SAVE_SCHEMA_VERSION;
+		});
+		expect(() => parseSave(relabelled)).toThrow("pending clock");
+	});
+
+	test("booting a deferred save migrates and writes nothing", async () => {
+		const deferred = plain();
+		deferred.commander.clockS = target;
+		const backend = memorySaveBackend();
+		const locks = memorySlotLocks();
+		const raw = serializeSave(deferred);
+		await backend.writeMany(SLOT, ["live", "lastDocked"], raw);
+		const writes = backend.writes;
+		const catalog = new CommanderCatalog({ backend, locks });
+		expect(await catalog.prepareForBoot(SLOT)).toEqual(raw);
+		expect(backend.writes).toBe(writes);
 	});
 
 	test("a legacy save loads on its world clock and is left as it was", () => {
@@ -413,6 +470,7 @@ describe("the saved clock", () => {
 		expect(savedClock(reload(level))).toBe(world.gameTime);
 		const broken = (commander: unknown) =>
 			reseal(plain(), (body) => {
+				body.saveSchemaVersion = DEFERRED_SAVE_SCHEMA_VERSION;
 				body.commander = commander;
 			});
 		expect(() => parseSave(broken("nobody"))).toThrow(

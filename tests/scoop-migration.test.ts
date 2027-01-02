@@ -5,6 +5,7 @@ import { makeModule, moduleFits, type Loadout } from "../src/loadout";
 import { moduleRows } from "../src/loadout";
 import { fnv1a } from "../src/rng";
 import {
+	DEFERRED_SAVE_SCHEMA_VERSION,
 	LEGACY_SAVE_SCHEMA_VERSIONS,
 	newCommanderRecord,
 	parseSave,
@@ -159,7 +160,10 @@ describe("node #1097 — the one-time cargo scoop grant", () => {
 		const raw = serializeSave(record("courier", baseLoadout("courier")));
 		expect(() =>
 			parseSave(
-				resealed(raw, (b) => (b.saveSchemaVersion = SAVE_SCHEMA_VERSION + 1)),
+				resealed(
+					raw,
+					(b) => (b.saveSchemaVersion = DEFERRED_SAVE_SCHEMA_VERSION + 1),
+				),
 			),
 		).toThrow(/unsupported/);
 		expect(() =>

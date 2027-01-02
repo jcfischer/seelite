@@ -191,6 +191,8 @@ import {
  * catalogue.
  */
 export const SAVE_SCHEMA_VERSION = 26;
+/** Written only for a record holding `commander.clockS`, so a build that cannot read it refuses it. */
+export const DEFERRED_SAVE_SCHEMA_VERSION = 27;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -708,7 +710,10 @@ const refuseDerelicts = (world: unknown, version: number): void => {
  */
 export const serializeSave = (save: SaveEnvelope): SaveRecordBody => {
 	const body = {
-		saveSchemaVersion: SAVE_SCHEMA_VERSION,
+		saveSchemaVersion:
+			save.commander.clockS === undefined
+				? SAVE_SCHEMA_VERSION
+				: DEFERRED_SAVE_SCHEMA_VERSION,
 		world: serializeWorld(save.world),
 		commander: canonicalCommander(save.commander),
 	};
@@ -726,7 +731,8 @@ const parseClock = (
 ): number | undefined => {
 	const o = asObject(commander, "commander");
 	if (o.clockS === undefined) return undefined;
-	if (version < 26) fail("legacy commander contains a pending clock");
+	if (version < DEFERRED_SAVE_SCHEMA_VERSION)
+		fail("legacy commander contains a pending clock");
 	const clockS = num(o, "clockS", "commander");
 	if (clockS < worldTime) fail("commander.clockS is before the world clock");
 	return clockS;
@@ -1083,11 +1089,13 @@ export function parseSave(raw: unknown): SaveEnvelope {
 	if (
 		typeof version !== "number" ||
 		(version !== SAVE_SCHEMA_VERSION &&
+			version !== DEFERRED_SAVE_SCHEMA_VERSION &&
 			!(LEGACY_SAVE_SCHEMA_VERSIONS as readonly number[]).includes(version))
 	)
 		fail(
 			`saveSchemaVersion ${String(version)} is unsupported; expected ${[
 				SAVE_SCHEMA_VERSION,
+				DEFERRED_SAVE_SCHEMA_VERSION,
 				...LEGACY_SAVE_SCHEMA_VERSIONS,
 			].join(" or ")}`,
 		);

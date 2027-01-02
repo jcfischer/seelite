@@ -412,47 +412,46 @@ async function flushBlock(browser, { refineries, arm, fixture, scene, pair }) {
 	return { scene, pair, renderer, loadBefore, loadAfter: loadavg(), ...result };
 }
 
+const FLUSH_CASES = ["flight", "docked"].flatMap((scene) =>
+	[1, 4].flatMap((refineries) =>
+		["long", "short", "old"].map((arm) => ({ scene, refineries, arm })),
+	),
+);
+
 async function measureFlushes(browser, fixtures) {
 	const rows = [];
 	for (let pair = 0; pair < 3; pair++)
-		for (const scene of ["flight", "docked"])
-			for (const refineries of [1, 4])
-				for (const arm of ["long", "short", "old"]) {
-					const row = await flushBlock(browser, {
-						refineries,
-						arm,
-						scene,
-						pair,
-						fixture: fixtures[refineries],
-					});
-					rows.push(row);
-					appendFileSync(rawLog + ".flush", JSON.stringify(row) + "\n");
-					if (row.failures.length)
-						throw Error(row.failures.join("; ") + "; raw: " + rawLog);
-				}
-	return ["flight", "docked"].flatMap((scene) =>
-		[1, 4].flatMap((refineries) =>
-			["long", "short", "old"].map((arm) => {
-				const selected = rows.filter(
-					(r) =>
-						r.scene === scene && r.refineries === refineries && r.arm === arm,
-				);
-				const all = selected.flatMap((r) => r.flushes);
-				return {
-					scene,
-					refineries,
-					arm,
-					flushMs: summary(all.map((f) => f.ms)),
-					nextFrameMs: summary(
-						all.map((f) => f.nextFrameMs).filter((ms) => ms !== undefined),
-					),
-					flushRuns: Math.max(...all.map((f) => f.runs)),
-					readyMs: summary(selected.map((r) => r.readyMs)),
-					bytes: [...new Set(selected.map((r) => r.bytes))],
-				};
-			}),
-		),
-	);
+		for (const { scene, refineries, arm } of FLUSH_CASES) {
+			const row = await flushBlock(browser, {
+				refineries,
+				arm,
+				scene,
+				pair,
+				fixture: fixtures[refineries],
+			});
+			rows.push(row);
+			appendFileSync(rawLog + ".flush", JSON.stringify(row) + "\n");
+			if (row.failures.length)
+				throw Error(row.failures.join("; ") + "; raw: " + rawLog);
+		}
+	return FLUSH_CASES.map(({ scene, refineries, arm }) => {
+		const selected = rows.filter(
+			(r) => r.scene === scene && r.refineries === refineries && r.arm === arm,
+		);
+		const all = selected.flatMap((r) => r.flushes);
+		return {
+			scene,
+			refineries,
+			arm,
+			flushMs: summary(all.map((f) => f.ms)),
+			nextFrameMs: summary(
+				all.map((f) => f.nextFrameMs).filter((ms) => ms !== undefined),
+			),
+			flushRuns: Math.max(...all.map((f) => f.runs)),
+			readyMs: summary(selected.map((r) => r.readyMs)),
+			bytes: [...new Set(selected.map((r) => r.bytes))],
+		};
+	});
 }
 
 async function block(

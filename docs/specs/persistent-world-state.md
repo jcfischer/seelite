@@ -388,8 +388,9 @@ two or more production periods behind the pilot's clock, the record holds the
 world as last settled and the optional `commander.clockS`. Loading starts the
 clock there and drains through the live scheduler, and `SaveStore.commit`
 answers `stale` until then. A record without the field loads on its world clock.
-A build from before the field ignores it and loads on the world clock, so the
-pilot's clock falls back to the last settlement.
+A record with the field is written as save schema version 27, so a build from
+before the field refuses it without changing it. Every other record is still
+version 26.
 
 This model deliberately does not choose:
 
