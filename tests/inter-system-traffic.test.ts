@@ -762,3 +762,20 @@ test("inbound set is identical after an unvisited, visited, or contended home pr
 	});
 	expect(query()).toEqual(unvisited);
 });
+
+test("a legal hauler may still visit Tibima's original trade port and shipyard, with both axial slots reserved", () => {
+	const galaxy = generateGalaxy(5, 0);
+	const records = galaxy.systems.map((record) => generateContents(record));
+	const legal = buildHaulerPlans(galaxy, 22, (index) => records[index]).filter(
+		(p) => p.actor.homeStationId === "station-trade",
+	);
+	const ports = legal.flatMap((p) => p.eligible);
+	expect(ports.some((d) => d.stationId === "station-outpost")).toBe(false);
+	expect(
+		[
+			...new Set(
+				ports.filter((d) => d.systemIndex === 95).map((d) => d.stationId),
+			),
+		].sort(),
+	).toEqual(["station-shipyard", "station-trade"]);
+});

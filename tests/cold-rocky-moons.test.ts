@@ -57,7 +57,7 @@ test("station names, flags, seeds, periods, and phases retain their old draws", 
 		// every station that was already there must keep its draws.
 		for (const record of generateGalaxy(6218014, galaxy).systems)
 			for (const station of generateContents(record).stations)
-				if (station.type !== "outpost")
+				if (station.type !== "outpost" && !station.meridian)
 					rows.push([
 						galaxy,
 						record.index,
@@ -139,6 +139,14 @@ test("station identities survive and shipyards use only primary or giant hosts",
 			contents.stations.find((station) => station.type === "trade")?.parentId,
 		).toBe(primary.id);
 		for (const station of contents.stations) {
+			if (station.meridian) {
+				expect(station.id).toBe(
+					station.meridian === -1
+						? "station-meridian-01"
+						: "station-meridian-02",
+				);
+				continue;
+			}
 			expect(station.id).toBe(`station-${station.type}`);
 			if (station.type !== "shipyard") continue;
 			shipyards++;

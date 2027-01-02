@@ -959,17 +959,7 @@ function generateStations(
 
 	if (primary && record.displayTL >= 14 && record.population >= 55) {
 		const orbit = aroundBody(primary);
-		orbit.radiusKm = Math.max(
-			primary.radiusKm * 2,
-			...stations
-				.filter((s) => s.parentId === primary.id)
-				.map((s) => s.orbit.radiusKm + 500),
-		);
-		for (const moon of primary.moons) {
-			const safe = moon.radiusKm + 500;
-			if (Math.abs(moon.orbit.radiusKm - orbit.radiusKm) < safe)
-				orbit.radiusKm = moon.orbit.radiusKm + safe;
-		}
+		orbit.radiusKm = primary.radiusKm * 2;
 		for (const meridian of [-1, 1] as const) {
 			const number = meridian === -1 ? "01" : "02";
 			const id = "station-meridian-" + number;

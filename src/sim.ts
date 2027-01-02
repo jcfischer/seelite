@@ -331,10 +331,10 @@ function hashId(id: string): number {
 export function makeSystem(
 	record: SystemRecord,
 	gameTime: number,
-	postcardGenerator?: number,
+	postcardGenerator = 12,
 ): System {
 	const contents = generateContents(record);
-	if (postcardGenerator !== undefined && postcardGenerator < 12)
+	if (postcardGenerator < 12)
 		contents.stations = contents.stations.filter((s) => !s.meridian);
 	const bodies = placeBodies(contents, gameTime).map((b) => ({
 		id: b.id,

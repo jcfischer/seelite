@@ -2690,3 +2690,12 @@ test("belt sweeps append only the next uncharted site in the requested galaxy", 
 	expect(twice.galaxies[0]).toBe(world.galaxies[0]);
 	expect(twice.galaxies[galaxy].deposits).toBe(world.galaxies[galaxy].deposits);
 });
+
+test("a generator for pre-capability saves cannot label a current schema", () => {
+	const current = serializeWorld(newWorld(WORLD)) as Record<string, unknown>;
+	const { integrity, ...body } = current;
+	const mixed = { ...body, worldGeneratorVersion: 10 };
+	expect(() =>
+		parseWorld({ ...mixed, integrity: fnv1a(JSON.stringify(mixed)) }),
+	).toThrow("incompatible schema and generator");
+});

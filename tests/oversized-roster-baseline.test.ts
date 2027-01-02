@@ -45,7 +45,11 @@ describe("node #1239: what the swept Pilgrim does to Traffic identity", () => {
 		);
 		expect(
 			Array.from({ length: GALAXY_COUNT }, (_, g) =>
-				carrierBaselineFingerprint(SEED, g),
+				carrierBaselineFingerprint(
+					SEED,
+					g,
+					(c) => !c.localCarrierId.startsWith("station-meridian-"),
+				),
 			),
 		).toEqual(GOLDEN);
 	});
@@ -63,7 +67,11 @@ describe("node #1239: what the swept Pilgrim does to Traffic identity", () => {
 			1999,
 		);
 		const fp = Array.from({ length: GALAXY_COUNT }, (_, g) =>
-			carrierBaselineFingerprint(SEED, g),
+			carrierBaselineFingerprint(
+				SEED,
+				g,
+				(c) => !c.localCarrierId.startsWith("station-meridian-"),
+			),
 		);
 		expect(fp).toEqual(GOLDEN);
 		setExplorer(OLD);

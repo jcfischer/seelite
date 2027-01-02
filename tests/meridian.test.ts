@@ -117,6 +117,7 @@ test("the two batched Meridian shells retain the approved scale, fixed hubs and 
 		});
 		expect(worst).toBeLessThan(PROXY_VERTEX_TOLERANCE_KM);
 	}
+	expect(phases[0]).toBeCloseTo(12 * Math.sqrt(9.80665 / 3000), 10);
 	expect(phases[0]).toBe(-phases[1]);
 });
 
@@ -165,6 +166,7 @@ test("the flight collision sweep meets either rotating shell but leaves the medi
 
 test("older postcard views retain their original station roster while saves gain Meridian", () => {
 	const today = restoreWorld(5, 0, 95, 120).system;
+	expect(restoreWorld(5, 0, 95, 120, 12).system.bodies).toEqual(today.bodies);
 	const older = restoreWorld(5, 0, 95, 120, 11).system;
 	expect(today.contents.stations.filter((s) => !s.meridian)).toEqual(
 		older.contents.stations,
@@ -199,6 +201,12 @@ test("a host gains two independently priced markets outside prior orbits", () =>
 			}
 			for (const port of ports) {
 				expect(port.parentId).toBe(primary.id);
+				expect(port.orbit.radiusKm).toBe(primary.radiusKm * 2);
+				expect(port.formId).toBe("a");
+				const number = port.meridian === -1 ? "01" : "02";
+				expect(port.name).toBe("Meridian " + number);
+				expect(port.id).toBe("station-meridian-" + number);
+				expect(port.localCarrierId).toBe(port.id);
 				for (const original of stations.filter(
 					(s) => s.parentId === primary.id && !s.meridian,
 				)) {

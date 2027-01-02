@@ -1,3 +1,4 @@
+import { fnv1a } from "../src/rng";
 import { describe, expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { deliveryDueS } from "../src/incident-time";
@@ -30,8 +31,13 @@ import { carriers } from "./helpers/shipment-incident";
  *  https://github.com/jcfischer/seelite/issues/1661 */
 const galaxy = generateGalaxy(47, 0);
 const load = (save: unknown): WorldState => parseWorld(structuredClone(save));
-const written = (world: WorldState) =>
-	JSON.parse(JSON.stringify(serializeWorld(world)));
+const written = (world: WorldState) => {
+	const current = serializeWorld(world);
+	expect(parseWorld(current)).toEqual(world);
+	const { integrity, ...body } = JSON.parse(JSON.stringify(current));
+	body.worldGeneratorVersion = 11;
+	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
+};
 const rowOf = (world: WorldState) => world.galaxies[0].missingShipments[0];
 const hullAt = (world: WorldState, at = world.gameTime) =>
 	missingShipmentWreck(
