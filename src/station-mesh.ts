@@ -144,6 +144,7 @@ import {
 } from "./station-visuals";
 import { type DetailLevel, detailLevel } from "./detail-level";
 import {
+	INTERIOR_GROUP_NAME,
 	NAMEPLATE_NAME,
 	buildStationInterior,
 	ringAround,
@@ -7019,7 +7020,11 @@ export function updateStationVisuals(
 ): void {
 	mesh.animate?.(gameTime);
 	mesh.meridian?.update(gameTime, distanceKm, quality);
-	if (mesh.meridian) mesh.spinner.visible = distanceKm < 100;
+	if (mesh.meridian) {
+		mesh.spinner.visible = distanceKm < 100;
+		const bay = mesh.spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
+		bay.visible = distanceKm < 4;
+	}
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);
 	if (level !== "outline") mesh.lateDetail?.request();

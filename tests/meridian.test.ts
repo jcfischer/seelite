@@ -1,3 +1,5 @@
+import { buildStationMesh, updateStationVisuals } from "../src/station-mesh";
+import { INTERIOR_GROUP_NAME } from "../src/station-interior-mesh";
 import { expect, test } from "bun:test";
 import { Box3, Mesh, Vector3 } from "three";
 import { hullBox } from "../src/collision";
@@ -250,4 +252,21 @@ test("the docking computer plans against both cities while collision ownership s
 			obstacles.proxy,
 		);
 	}
+});
+
+test("the axial slot stays lit from beyond the bay detail range on both quality settings", () => {
+	const station = generateContents(host).stations.find((s) => s.meridian)!;
+	const mesh = buildStationMesh(station, 0xffffff);
+	const bay = mesh.spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
+	for (const quality of ["high", "low"] as const) {
+		for (const distance of [30, 2, 10, 1]) {
+			updateStationVisuals(mesh, 0, distance, quality);
+			expect(mesh.spinner.visible).toBe(true);
+			expect(mesh.spinner.getObjectByName("aperture-light")!.visible).toBe(
+				true,
+			);
+			expect(bay.visible).toBe(distance < 4);
+		}
+	}
+	mesh.dispose?.();
 });
