@@ -81,6 +81,17 @@ At `e2016e450af937779529a21926dd133d7ab0876f`, with the same `src/`:
 
 - `npm run probe:one save`: `probe-save.mjs` and `probe-save-storage.mjs` passed.
 
+## Unit tier
+
+`npm test` on this host: 13,337 pass and 4 fail. The four are the tests of
+`tests/shipyard-lightmaps.test.ts`, which time out at 60 s in the full run.
+They pass alone, and they fail the same way with
+`tests/refinery-flush.test.ts` left out. The full run was not repeated at the
+merge base. The boundary tests added after it pass with the save tests.
+
+`npm run test:mutation:changed` at `85e69bbe`: 40 mutants, no survivors. It
+skips `src/save-store.ts`.
+
 ## Limits
 
 - A build from before `clockS` loads such a record on the world clock.
