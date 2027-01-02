@@ -52,6 +52,7 @@ test("fittings follow the tumbling Porter while distinct items keep their pickup
 				end.distanceTo(hit.clone().applyQuaternion(rotation)),
 			).toBeLessThan(0.0004);
 			const cable = item.getObjectByName("sleeved-cable")!;
+			expect(cable.position.y).toBeGreaterThan(0.006);
 			expect(
 				cable.localToWorld(new THREE.Vector3(0, 1, 0)).distanceTo(end),
 			).toBeLessThan(1e-7);

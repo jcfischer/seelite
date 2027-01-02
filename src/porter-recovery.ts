@@ -33,10 +33,11 @@ class Assembly {
 }
 
 function pod(a: Assembly) {
-	a.add(new THREE.CapsuleGeometry(3.94, 6, 5, 20), white);
+	a.add(new THREE.CapsuleGeometry(3.9, 6, 5, 16), white);
 	for (const s of [-1, 1]) {
 		a.band(s * 2.5, 4, 1.65, orange);
-		a.band(s * 3.47, 3.95, 0.16, graphite);
+		a.band(s * 3.47, 3.93, 0.16, graphite);
+		a.band(s * 1.38, 3.92, 0.085, steel);
 		a.band(s * 6.65, 1.75, 0.55, steel);
 		a.band(s * 7, 1.3, 0.3, graphite);
 		a.add(
@@ -48,24 +49,73 @@ function pod(a: Assembly) {
 			0x336278,
 		);
 	}
+	for (const side of [-1, 1]) {
+		for (const x of [-1.62, 1.62])
+			a.add(
+				new THREE.BoxGeometry(0.16, 1.28, 0.24).translate(x, 0, 3.56 * side),
+				steel,
+			);
+		for (const y of [-0.46, 0, 0.46])
+			a.add(
+				new THREE.BoxGeometry(0.2, 0.18, 1.45).translate(3.84 * side, y, 0),
+				graphite,
+			);
+	}
 	return 7;
 }
 function cargo(a: Assembly) {
 	a.add(new THREE.BoxGeometry(8.6, 9.6, 7.4), 0x927046);
 	for (const s of [-1, 1]) {
 		for (const z of [-3.8, 3.8])
-			a.add(new THREE.BoxGeometry(1, 11, 1).translate(s * 4.5, 0, z), graphite);
-		a.add(new THREE.BoxGeometry(10, 1, 8.6).translate(0, 5 * s, 0), 0xe2ac42);
+			a.add(
+				new THREE.BoxGeometry(1, 11.15, 1.1).translate(s * 4.5, 0, z),
+				graphite,
+			);
+		a.add(new THREE.BoxGeometry(9.89, 1, 8.5).translate(0, 5 * s, 0), 0xe2ac42);
+		for (const x of [-4.5, 4.5]) {
+			a.add(
+				new THREE.BoxGeometry(0.63, 10.7, 0.32).translate(x, 0, s * 4.3),
+				steel,
+			);
+			for (const y of [-4.9, 4.9])
+				a.add(
+					new THREE.BoxGeometry(0.39, 0.46, 0.2).translate(x, y, s * 4.45),
+					graphite,
+				);
+		}
+		for (const x of [-3, -2, -1, 0, 1, 2, 3])
+			a.add(
+				new THREE.BoxGeometry(0.18, 9.25, 0.18).translate(x, 0, s * 3.7),
+				0x655437,
+			);
+		a.add(
+			new THREE.BoxGeometry(2.3, 0.98, 0.28).translate(-1.5, 1.5, 3.78 * s),
+			white,
+		);
 	}
 	for (const y of [-3, 0, 3])
 		a.add(new THREE.BoxGeometry(9.4, 0.67, 8.1).translate(0, y, 0), steel);
 	return 5.5;
 }
 function recorder(a: Assembly) {
-	a.add(new THREE.BoxGeometry(4.4, 5.8, 3.4), orange);
+	a.add(new THREE.BoxGeometry(4.4, 5.53, 3.4), orange);
 	for (const s of [-1, 1]) {
+		for (const x of [-1.84, 1.84]) {
+			for (const y of [-2.1, 2.1])
+				a.add(
+					new THREE.CylinderGeometry(0.12, 0.12, 0.18, 8)
+						.rotateX(Math.PI / 2)
+						.translate(x, y, 1.7 * s),
+					steel,
+				);
+		}
+		for (const y of [0.52, 0.83, 1.14])
+			a.add(
+				new THREE.BoxGeometry(1.54, 0.13, 0.15).translate(0, y, s * 1.7),
+				graphite,
+			);
 		a.add(
-			new THREE.BoxGeometry(4.6, 0.4, 3.6).translate(0, s * 2.67, 0),
+			new THREE.BoxGeometry(4.98, 0.4, 3.6).translate(0, s * 2.67, 0),
 			graphite,
 		);
 		a.add(
@@ -112,14 +162,15 @@ export function buildRecovery(index: number) {
 	const end = new THREE.Mesh(anchor.finish(), material);
 	end.name = "anchor";
 	const line = new Assembly();
-	line.band(500, 0.19, 1000, steel);
-	for (const y of [150, 850]) {
-		line.band(y, 0.37, 86, orange);
-		line.band(y - 49, 0.39, 12, graphite);
-		line.band(y + 49, 0.39, 12, graphite);
+	line.band(500, 0.16, 1000, steel);
+	for (const y of [80, 920]) {
+		line.band(y, 0.31, 48, orange);
+		line.band(y - 27, 0.33, 6, graphite);
+		line.band(y + 27, 0.33, 6, graphite);
 	}
 	const cable = new THREE.Mesh(line.finish(), material);
 	cable.name = "sleeved-cable";
+	cable.position.y = (top + 0.9) * 0.001;
 	item.add(cable, end);
 	item.userData.socket = index;
 	return item;
@@ -134,7 +185,8 @@ export function alignRecovery(item: THREE.Mesh, rotation: THREE.Quaternion) {
 		.setLength(fittings[i].radius * 0.001)
 		.applyQuaternion(rotation)
 		.sub(offset);
-	cable.scale.y = direction.length();
+	const distance = direction.length();
+	cable.scale.y = distance - cable.position.y;
 	item.quaternion.setFromUnitVectors(axis, direction.normalize());
-	end.position.set(0, cable.scale.y, 0);
+	end.position.set(0, distance, 0);
 }
