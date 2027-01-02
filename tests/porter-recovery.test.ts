@@ -30,6 +30,8 @@ test("fittings follow the tumbling Porter while distinct items keep their pickup
 		const offset = new THREE.Vector3().copy(tetherOffset("freighter", i));
 		const item = buildRecovery(i);
 		expect(item.name).toBe(name);
+		expect(item.material.map?.isTexture).toBe(true);
+		expect(item.material.roughnessMap?.isTexture).toBe(true);
 		item.geometry.computeBoundingBox();
 		const size = item.geometry.boundingBox!.getSize(new THREE.Vector3());
 		expect(size.x * 1000).toBeCloseTo([8, 10, 6][i], 0);
