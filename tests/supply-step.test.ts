@@ -112,7 +112,10 @@ test("earliest receipt wins even out of order, ties use the source and a later r
 	const { prepare, yard, sail, source } = chain;
 	const freight = sail(prepare("missed"), yard).galaxies[0].freight!;
 	const port = yard.voyage.to;
-	const id = freightLoadId(freight.loads.at(-1)!);
+	const hold = freight.loads.at(-1)!;
+	const id = freightLoadId(hold);
+	const alloys = hold.lines.find((line) => line.good === "Alloys")!.units;
+	expect(alloys).toBeGreaterThan(5);
 	const early = carrierKey(42, "station-refinery");
 	const late = carrierKey(79, "station-refinery");
 	for (const [origin, offset, remaining] of [
@@ -127,7 +130,7 @@ test("earliest receipt wins even out of order, ties use the source and a later r
 		const previous = {
 			source: origin,
 			atS: yard.at + offset,
-			missingT: offset === -2 ? 30 : 5,
+			missingT: offset === -2 ? alloys + 2 : 5,
 		};
 		freight.stations[port] = { goods: {}, yardNotice: previous };
 		const delivered = apply(
@@ -153,7 +156,7 @@ test("earliest receipt wins even out of order, ties use the source and a later r
 	const delivered = apply(freight, { kind: "receive", id }, yard.at);
 	const trade = (f: FreightState, units: number, good = "Alloys") =>
 		apply(f, { kind: "trade", station: port, good, units }, yard.at);
-	const empty = trade(delivered, -28);
+	const empty = trade(delivered, -alloys);
 	expect(empty.stations[port].yardNotice?.missingT).toBe(4);
 	const partial = trade(trade(empty, 4, "Computers"), 3);
 	expect(partial.stations[port].yardNotice?.missingT).toBe(1);
@@ -278,9 +281,10 @@ test("the next intact shipment supplies the yard without a second penalty", () =
 });
 
 test("a non-yard Alloys deficit still gets only real freight, even if the refinery has missed a batch", () => {
-	const { prepare, trade, yard, galaxy, source } = chain;
+	const { prepare, trade, yard, galaxy, source, stock } = chain;
 	const to = carrierKey(59, "station-trade");
-	let world = trade(prepare("missed"), "Alloys", -27);
+	const ready = prepare("missed");
+	let world = trade(ready, "Alloys", 1 - stock(ready, "Alloys"));
 	world = trade(world, "Alloys", -6, to);
 	const after = dispatchFreight(world, galaxy, REFINERY_POLICY, [
 		{ ...yard.voyage, to },

@@ -78,12 +78,12 @@ export function nextRefineryAt(state: FreightState | undefined): number {
 const inputs = ["Machinery", ...grades.map((g) => g.name)].map(commodity);
 const markets = new WeakMap<
 	SystemRecord,
-	Map<CarrierKey, ReturnType<typeof marketStationOf>>
+	Map<string, ReturnType<typeof marketStationOf>>
 >();
 
 /** Read only the recipe's inputs. The generated port is fixed, the stock and its deficits change each period. */
 export function refineryInputs(
-	record: SystemRecord,
+	{ seed, record }: { seed: number; record: SystemRecord },
 	station: CarrierKey,
 	deficits: DeficitMap,
 	now: number,
@@ -91,13 +91,14 @@ export function refineryInputs(
 ) {
 	let ports = markets.get(record);
 	if (!ports) markets.set(record, (ports = new Map()));
-	let market = ports.get(station);
+	const key = `${seed}:${station}`;
+	let market = ports.get(key);
 	if (!market) {
 		const port = generateContents(record).stations.find(
 			(s) => carrierKey(record.index, s.localCarrierId) === station,
 		)!;
-		market = marketStationOf(port, record.seed);
-		ports.set(station, market);
+		market = marketStationOf(port, seed);
+		ports.set(key, market);
 	}
 	const available: Record<string, number> = {};
 	for (const good of inputs) {

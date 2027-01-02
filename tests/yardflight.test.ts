@@ -9,9 +9,9 @@ import {
 
 test("a lost RIORON load costs BEEDGE three tonnes until the pilot supplies BIEDTIGE", () => {
 	const { trace } = industrialJourney();
-	expect(trace.machinery).toBe(31);
-	expect(trace.intact).toEqual({ sent: 31, received: 31, available: 72 });
-	expect(trace.missed).toEqual({ sent: 28, received: 28, available: 69 });
+	expect(trace.machinery).toBe(34);
+	expect(trace.intact).toEqual({ sent: 23, received: 23, available: 51 });
+	expect(trace.missed).toEqual({ sent: 20, received: 20, available: 48 });
 	expect(trace.repaired).toEqual(trace.intact);
 });
 test("two saved refinery jobs fund one yard order with an exact return", () => {
@@ -37,7 +37,7 @@ test("surplus and purchase retain the exact basis, refuse repeats and never pay 
 	);
 	expect(cost(reclaimed)).toBe(cost(switched) + p.reclaimable.Alloys!.cost);
 	expect(cost(finish)).toBe(cost(reclaimed));
-	expect(finish.commander.state.credits).toBeCloseTo(51499.22);
+	expect(finish.commander.state.credits).toBeCloseTo(51504.32);
 	expect(plain.commander.state.hull).toBe("freighter");
 	expect(plain.commander.state.cargo).toEqual(firstDock.commander.state.cargo);
 	expect(plain.commander.state.yardProjects).toBeUndefined();

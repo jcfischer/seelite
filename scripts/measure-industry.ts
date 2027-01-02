@@ -98,7 +98,7 @@ import { compareYard } from "./lib/yard-comparison";
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
-const fixtureVersion = 1;
+const fixtureVersion = 2;
 const encoder = new TextEncoder();
 function checked(value: unknown) {
 	return JSON.stringify(value, (_key, x) => {
@@ -114,7 +114,7 @@ function census(seed: number) {
 	forEachSystem(seed, ALL_GALAXIES, (record, contents) => {
 		for (const station of contents.stations) {
 			if (!hasMarket(station)) continue;
-			const market = marketStationOf(station, record.seed);
+			const market = marketStationOf(station, seed);
 			for (const good of stationCommodities(market)) {
 				const row = marketRow(good, record.economy, market, 0);
 				if (row.quantity < 0 || !Number.isFinite(row.priceCr + row.quantity))
@@ -206,7 +206,7 @@ function consoleAt(
 	return {
 		commander: commander.state,
 		stationKey,
-		station: marketStationOf(station, record.seed),
+		station: marketStationOf(station, world.seed),
 		economy: record.economy,
 		displayTL: record.displayTL,
 		gameTimeMin: world.gameTime / 60,
@@ -518,6 +518,7 @@ function freightRoutes(seed: number) {
 				voyages.push(legVoyage(record, actor.hullId, leg));
 		}
 		const snapshot = freightSnapshot({
+			seed,
 			records: [...records],
 			deficits: {},
 			atS: FREIGHT_AT_S,
@@ -711,7 +712,7 @@ export function recoveryReport() {
 		generateContents(f.record).stations.find(
 			(s) => carrierKey(f.record.index, s.localCarrierId) === port,
 		)!,
-		f.record.seed,
+		f.before.seed,
 	);
 	const shocked = (recovery: boolean) =>
 		dispatchFreight(
@@ -806,9 +807,10 @@ function debitMachinery(
 	]).world;
 	const remaining = supply(launched);
 	const after = quantity(launched);
-	const loaded = launched.galaxies[0].freight!.loads[0].lines.find(
-		(l) => l.good === "Machinery",
-	)!.units;
+	const loaded =
+		launched.galaxies[0].freight!.loads[0].lines.find(
+			(l) => l.good === "Machinery",
+		)?.units ?? 0;
 
 	if (
 		before !== pristine - 2 ||
@@ -1005,7 +1007,7 @@ function localPilot(
 	const started = e.commander.state.credits;
 	function market(s: Station) {
 		const i = consoleAt(e, record, s);
-		return cockpit ? { ...i, station: marketStationOf(s, world.seed) } : i;
+		return cockpit ? i : { ...i, station: marketStationOf(s, record.seed) };
 	}
 	function port(s: Station) {
 		const i = {
@@ -1293,6 +1295,7 @@ function upgradeRun(world: WorldState, manufacture: boolean) {
 			};
 			const i = {
 				...consoleAt(save, h.to.record, h.to.station),
+				station: marketStationOf(h.to.station, h.to.record.seed),
 				manufacture,
 				yardLocation: { seed: world.seed, galaxyIndex: 0 },
 			};
@@ -1306,7 +1309,11 @@ function upgradeRun(world: WorldState, manufacture: boolean) {
 				};
 		},
 	});
-	return { first: first ?? null, referenceHourCr: result.earnedCr };
+	return {
+		first: first ?? null,
+		referenceHourCr: result.earnedCr,
+		quoteAuthority: "record-seed reference income and fitting",
+	};
 }
 
 export function verifySupply(report: ReturnType<typeof supplyStepReport>) {

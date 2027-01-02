@@ -179,7 +179,9 @@ test("the shipped market shows a saved deficit once and the actual Alloys output
 		const report = launchTradeReport(start);
 		expect(report.firstDay).toBe(start);
 		expect(report.before).toBe(3);
-		expect(report.loaded).toBe(8);
+		expect(report.available).toBe(3);
+		expect(report.loaded).toBe(3);
+		expect(report.remaining).toBe(0);
 		expect(report.after).toBe(0);
 		expect(report.produced).toBe(1);
 		expect(report.alloys).toBe(report.control + 1);
