@@ -25,9 +25,19 @@ for (const id of ["courier", "explorer"] as const)
 		const grime = installGrime(root, throats)!;
 		await grime.ready;
 		let patched = 0;
+		const { width, height, depth, data } = grime.texture.image;
+		const dimensions = new T.Vector3(width, height, depth);
+		const retro = throats.find((t) => t.slot === "retro-port")!;
+		let clean = false,
+			ventHit = false,
+			driveHit = false;
+		const field = new T.Vector3(),
+			point = new T.Vector3();
 		root.traverse((m) => {
 			if (!(m instanceof T.Mesh)) return;
 			for (const mat of [m.material].flat()) {
+				if (/^(interior|pilot)-/.test(m.name))
+					expect(mat.userData.grimeSplices).toBeUndefined();
 				if (!mat.userData.grimeSplices) continue;
 				const shader = { ...T.ShaderLib.standard, uniforms: {} };
 				mat.onBeforeCompile(shader, {});
@@ -41,10 +51,38 @@ for (const id of ["courier", "explorer"] as const)
 				expect(mat.userData.sharedAcrossSystems).toBeUndefined();
 				expect(mat.roughness).toBeLessThanOrEqual(1);
 				expect(mat.metalness).toBeLessThanOrEqual(1);
+				const positions = m.geometry.attributes.position;
+				const transform = (shader.uniforms as Record<string, T.IUniform>).uField
+					.value;
+				for (
+					let i = 0;
+					i < positions.count && !(clean && ventHit && driveHit);
+					i++
+				) {
+					point.fromBufferAttribute(positions, i);
+					field
+						.copy(point)
+						.applyMatrix4(transform)
+						.multiply(dimensions)
+						.floor();
+					point.applyMatrix4(m.matrixWorld);
+					const soot = data[field.x + width * (field.y + height * field.z)];
+					if (soot === 0 && point.distanceTo(drive.at) > drive.reachKm)
+						clean = true;
+					if (soot > 60 && point.distanceTo(retro.at) < retro.reachKm / 2)
+						ventHit = true;
+					if (soot > 100 && point.distanceTo(drive.at) < drive.reachKm / 2)
+						driveHit = true;
+				}
 				patched++;
 			}
 		});
 		expect(patched).toBeGreaterThan(0);
+		expect({ clean, driveHit, ventHit }).toEqual({
+			clean: true,
+			driveHit: true,
+			ventHit: true,
+		});
 		disposeSubtree(root);
 		grime.texture.dispose();
 	});

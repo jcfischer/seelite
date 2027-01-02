@@ -447,7 +447,7 @@ export const cleanPlateFactors = () => hullMaps().clean;
  *  all. A `Set` and not a count: the gate has to put the map back, which means
  *  holding the materials rather than knowing how many there were.
  *
- * *  Palettes live for the process. Private copies on the flown hull leave
+ *  Palettes live for the process. Private copies on the flown hull leave
  *  this set when the hull is disposed. */
 const plated = new Set<THREE.MeshStandardMaterial>();
 
