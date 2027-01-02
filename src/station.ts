@@ -1,4 +1,3 @@
-import { type MeridianSide } from "./meridian";
 /**
  * What a station *is*, physically: its type, its dockable geometry, and the
  * rules its two seeded fields follow.

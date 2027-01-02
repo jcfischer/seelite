@@ -1,8 +1,29 @@
 import { expect, test } from "bun:test";
+import { Box3, Mesh, Vector3 } from "three";
+import { hullBox } from "../src/collision";
 import { generateGalaxy } from "../src/galaxy";
-import { makeSystem, stationPose } from "../src/sim";
-import { proxyListDistanceKm, stationProxyOf } from "../src/station-proxy";
+import { HULL_SPECS } from "../src/hull";
+import { MERIDIAN_CENTER_Z, meridianPhase } from "../src/meridian";
+import { buildMeridian } from "../src/meridian-mesh";
+import {
+	bodyVelocity,
+	flightPerformance,
+	makeSystem,
+	makeWorldAtSystem,
+	restoreWorld,
+	speedDemand,
+	stationPose,
+	stepWorld,
+} from "../src/sim";
+import {
+	PROXY_VERTEX_TOLERANCE_KM,
+	proxyListDistanceKm,
+	stationProxyOf,
+} from "../src/station-proxy";
+import { stationTrafficRoster } from "../src/station-traffic";
 import { generateContents } from "../src/system";
+import { MAX_DT } from "../src/units";
+import { add } from "../src/vec3";
 
 const host = generateGalaxy(5, 0).systems[95];
 test("Meridian adds exactly two stable carriers at both inclusive thresholds", () => {
@@ -45,4 +66,107 @@ test("the two fixed slots travel together with solid shells behind them", () => 
 			expect(proxyListDistanceKm(p.static, 0, 0, 1)).toBeGreaterThan(0);
 		}
 	}
+});
+
+test("the two batched Meridian shells retain the approved scale, fixed hubs and clearance", () => {
+	const pair = generateContents(host).stations.filter((s) => s.meridian);
+	const phases: number[] = [];
+	for (const s of pair) {
+		const mesh = buildMeridian(s.meridian!);
+		const rotor = mesh.root.getObjectByName("meridian-rotor")!;
+		const bounds = new Box3()
+			.setFromObject(rotor.getObjectByName("meridian-shell")!)
+			.getSize(new Vector3());
+		expect(bounds.z).toBeCloseTo(30, 5);
+		expect(bounds.x).toBeCloseTo(6, 5);
+		expect(bounds.y).toBeCloseTo(6, 5);
+		expect(stationTrafficRoster(host.index, s)).toEqual([]);
+		const proxy = stationProxyOf(s);
+		const visible = () => {
+			let count = 0;
+			mesh.root.traverseVisible((o) => {
+				if (o instanceof Mesh) count++;
+			});
+			return count;
+		};
+		const close = visible();
+		expect(close).toBeLessThan(20);
+		mesh.update(12, 300, "low");
+		expect(visible()).toBeLessThan(close);
+		expect(rotor.rotation.z).toBe(meridianPhase(s.meridian!, 12));
+		phases.push(rotor.rotation.z);
+		mesh.update(16, 4, "high");
+		expect(visible()).toBe(close);
+		expect(mesh.root.rotation.z).toBe(0);
+		expect(mesh.root.position.z).toBe(MERIDIAN_CENTER_Z);
+		mesh.root.updateMatrixWorld(true);
+		let worst = 0;
+		const point = new Vector3();
+		mesh.root.traverse((o) => {
+			if (!(o instanceof Mesh)) return;
+			const p = o.geometry.attributes.position;
+			for (let i = 0; i < p.count; i++) {
+				point.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+				worst = Math.max(
+					worst,
+					proxyListDistanceKm(proxy.static, point.x, point.y, point.z),
+				);
+			}
+		});
+		expect(worst).toBeLessThan(PROXY_VERTEX_TOLERANCE_KM);
+	}
+	expect(phases[0]).toBe(-phases[1]);
+});
+
+test("the flight collision sweep meets either rotating shell but leaves the median passage clear", () => {
+	for (const side of [-1, 0, 1]) {
+		const world = makeWorldAtSystem(5, 95);
+		const id = side > 0 ? "station-meridian-02" : "station-meridian-01";
+		const pos = world.system.byId.get(id)!.pos;
+		const nose = { x: 0, y: -1, z: 0 };
+		const rates = { pitch: 0, yaw: 0, roll: 0 };
+		const { env, envCentre } = HULL_SPECS.courier;
+		world.ship.pos = add(pos, {
+			x: side === 0 ? 5 : 0,
+			y: 3.2,
+			z: MERIDIAN_CENTER_Z,
+		});
+		world.ship.vel = add(bodyVelocity(world.system, id, world.gameTime), nose);
+		const hits = [];
+		for (let i = 0; i < Math.ceil(0.4 / MAX_DT); i++) {
+			const t = world.gameTime;
+			const result = stepWorld(
+				world,
+				{ nose, up: { x: 0, y: 0, z: 1 }, rates },
+				{
+					stick: rates,
+					turnAssist: true,
+					translation: {
+						assist: false,
+						demand: speedDemand(0),
+						frame: {
+							start: bodyVelocity(world.system, id, t),
+							end: bodyVelocity(world.system, id, t + MAX_DT),
+						},
+					},
+				},
+				MAX_DT,
+				flightPerformance("courier"),
+				[hullBox(env, envCentre)],
+			);
+			hits.push(...result.impacts);
+			if (hits.length) break;
+		}
+		expect(hits.map((h) => h.bodyId)).toEqual(side ? [id] : []);
+	}
+});
+
+test("older postcard views retain their original station roster while saves gain Meridian", () => {
+	const today = restoreWorld(5, 0, 95, 120).system;
+	const older = restoreWorld(5, 0, 95, 120, 11).system;
+	expect(today.contents.stations.filter((s) => !s.meridian)).toEqual(
+		older.contents.stations,
+	);
+	expect(today.bodies.slice(0, -2)).toEqual(older.bodies);
+	expect(today.bodies).toHaveLength(older.bodies.length + 2);
 });

@@ -205,3 +205,12 @@ test("an immutable actual a107a16 save preserves its ordinary state through migr
 	).toBe(true);
 	expect(parseSave(serializeSave(loaded))).toEqual(loaded);
 });
+
+test("generator 11 saves in a Meridian system retain their existing world when loaded", () => {
+	const world = advanceTo(newWorld(5), 6000);
+	const snapshot = serializeWorld(world);
+	const previous = hash({ ...snapshot, worldGeneratorVersion: 11 });
+	const loaded = parseWorld(previous);
+	expect(serializeWorld(loaded)).toEqual(snapshot);
+	expect(parseWorld(serializeWorld(loaded))).toEqual(loaded);
+});

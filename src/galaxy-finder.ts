@@ -251,7 +251,7 @@ export function finderMatches(
  * is 256 system generations per keystroke to answer a question nobody asked.
  * §5.2.1 says the row is unchanged with no chip active, so the caller skips it.
  *
- * A system has at most one station per role (`system.ts`), so a role's
+ * Only the trade role repeats. The refinery and shipyard each have one carrier at most, so each chip’s
  * annotation is unambiguous and §5.2.1's "never collapses mixed carrier
  * conditions" has no case to answer here: each chip annotates its own carrier.
  */

@@ -8,12 +8,8 @@
  *
  * ## Two decisions from the spec drive everything here
  *
- * **Systems are multi-station.** 1–4 typed stations — a trade station always,
- * a refinery, a shipyard and a raider outpost by their own rules on
- * `generateStations` below — and the types are not interchangeable: two identical trade stations 200,000 km apart is just a
- * longer commute for the same transaction. That is what turns in-system travel
- * (#10) from a single crossing into a routing problem and obliges #7 to price
- * per station rather than per system.
+ * The primary trade station, refinery, shipyard and outpost retain their slots.
+ * Meridian adds two trade docks with independent markets in eligible systems.
  *
  * **Positions are `f(systemSeed, gameTime)`, never constants.** Orbital motion
  * is invisible within a session — Earth moves 30 km/s, so ten minutes displaces
@@ -760,15 +756,8 @@ function buildMoons({
 }
 
 /**
- * 1–4 stations, typed (spec §6.4, and node #491 for the fourth).
- *
- * **What the count actually keys off.** §6.4's prose says "population and tech";
- * the rules it then gives — and this code — read `displayTL` and whether the
- * system has a belt, and nothing reads `population` at all. The effect the spec
- * describes is real, because tech carries the radial gradient (§4.3) and a
- * high-TL core world is where both optional stations can land; the mechanism it
- * names is not. Written the way the code works, so that a later reader
- * comparing the two finds the difference here rather than in a debugger.
+ * Station generation preserves the original draw order. Meridian consumes
+ * draws only after all existing placements and uses a shared orbit.
  *
  * **The trade station is unconditional again (#51).** It is guarded by
  * `if (primary)`, and a system could generate with no planet at all — nothing

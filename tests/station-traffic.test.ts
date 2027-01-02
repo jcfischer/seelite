@@ -75,7 +75,7 @@ describe("station Traffic roster", () => {
 		}
 	});
 
-	test("Traffic slots join the version-11 persistence Carrier namespace", () => {
+	test("Traffic slots join the version-12 persistence Carrier namespace", () => {
 		expect(WORLD_GENERATOR_VERSION).toBe(12);
 		const generated = [...enumerateCarriers(WORLD, 0)];
 		const traffic = generated.filter((carrier) =>

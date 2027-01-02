@@ -4684,6 +4684,7 @@ class Game {
 				postcard.galaxy,
 				postcard.system,
 				postcard.timeS,
+				postcard.generator,
 			);
 			this.commerceWorld = newPersistentWorld(postcard.seed);
 			const [x, y, z] = postcard.pos;
@@ -24179,6 +24180,7 @@ if (postcard) {
 		postcard.recipe.galaxy,
 		postcard.recipe.system,
 		postcard.recipe.timeS,
+		postcard.recipe.generator,
 	);
 	const contentsFor = (index: number) =>
 		generateContents(frameWorld.galaxy.systems.find((r) => r.index === index)!);

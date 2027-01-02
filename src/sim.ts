@@ -327,8 +327,14 @@ function hashId(id: string): number {
 }
 
 /** Generate a system's contents and position them at `gameTime`. */
-export function makeSystem(record: SystemRecord, gameTime: number): System {
+export function makeSystem(
+	record: SystemRecord,
+	gameTime: number,
+	postcardGenerator?: number,
+): System {
 	const contents = generateContents(record);
+	if (postcardGenerator !== undefined && postcardGenerator < 12)
+		contents.stations = contents.stations.filter((s) => !s.meridian);
 	const bodies = placeBodies(contents, gameTime).map((b) => ({
 		id: b.id,
 		name: b.name,
@@ -644,6 +650,7 @@ export function restoreWorld(
 	galaxyIndex: number,
 	systemIndex: number,
 	gameTime: number,
+	postcardGenerator?: number,
 ): World {
 	if (!Number.isInteger(galaxyIndex) || galaxyIndex < 0 || galaxyIndex > 7)
 		throw new Error(`restoreWorld: ${galaxyIndex} is not a galaxy index`);
@@ -658,7 +665,7 @@ export function restoreWorld(
 	// The clock reaches `makeSystem`, so the bodies are placed where it puts
 	// them. Building at zero and assigning `gameTime` afterwards would pass
 	// every field check and leave every planet an orbit out of date.
-	const system = makeSystem(record, gameTime);
+	const system = makeSystem(record, gameTime, postcardGenerator);
 	const ship = {
 		pos: arrivalPoint(record, system.contents, null, gameTime),
 		vel: v3(),

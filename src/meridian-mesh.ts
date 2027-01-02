@@ -23,7 +23,7 @@ function batch(group: T.Group) {
 	group.clear();
 	for (const [mat, geos] of groups) {
 		const mesh = new T.Mesh(mergeGeometries(geos), mat);
-		mesh.name = "meridian-batch";
+		mesh.name = mat.name || "meridian-batch";
 		group.add(mesh);
 	}
 }
@@ -119,6 +119,7 @@ export function buildMeridian(side: MeridianSide) {
 				}
 		}
 	});
+	skin.name = "meridian-shell";
 	skin.emissiveMap = glazing;
 	skin.emissive.setScalar(1.3);
 	const steel = new T.MeshStandardMaterial({

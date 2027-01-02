@@ -139,10 +139,11 @@ describe("both new fields draw once per station, from their own tags", () => {
 			const rand = stream(record.seed, DOMAIN.STATION_SPIN);
 			for (const station of contents.stations) {
 				const draw = rand();
-				const expected = STATION_GEOMETRY[station.type].spins
-					? SPIN_RPM_RANGE.minRpm +
-						draw * (SPIN_RPM_RANGE.maxRpm - SPIN_RPM_RANGE.minRpm)
-					: 0;
+				const expected =
+					!station.meridian && STATION_GEOMETRY[station.type].spins
+						? SPIN_RPM_RANGE.minRpm +
+							draw * (SPIN_RPM_RANGE.maxRpm - SPIN_RPM_RANGE.minRpm)
+						: 0;
 				expect(station.spinRpm).toBe(expected);
 			}
 			if (contents.stations.some((s) => s.type === "refinery"))
@@ -224,7 +225,8 @@ describe("the spin range (docking.md §4)", () => {
 			if (spins.length >= SAMPLE) break;
 			forEachSystem(world, ALL_GALAXIES, (_record, contents) => {
 				for (const station of contents.stations)
-					if (STATION_GEOMETRY[station.type].spins) spins.push(station.spinRpm);
+					if (!station.meridian && STATION_GEOMETRY[station.type].spins)
+						spins.push(station.spinRpm);
 			});
 		}
 		expect(spins.length).toBeGreaterThanOrEqual(SAMPLE);
