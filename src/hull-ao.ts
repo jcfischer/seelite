@@ -264,7 +264,11 @@ function schedule(root: THREE.Object3D, meshes: THREE.Mesh[]): Bake {
 }
 
 function bakeFor<K extends Source>(
-	cache: Pick<Map<K, Bake>, "get" | "set" | "delete">,
+	cache: {
+		get(key: K): Bake | undefined;
+		set(key: K, value: Bake): void;
+		delete(key: K): boolean;
+	},
 	key: K,
 	root: THREE.Object3D,
 	meshes: THREE.Mesh[],
