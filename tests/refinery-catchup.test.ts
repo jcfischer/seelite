@@ -179,7 +179,13 @@ test("the four recipe quantities agree with the dock market across changing epoc
 			].map((g) => [g, stocks[g].stock]),
 		);
 		expect(
-			refineryInputs(f.record, station, deficits, world.gameTime, row),
+			refineryInputs(
+				{ seed: world.seed, record: f.record },
+				station,
+				deficits,
+				world.gameTime,
+				row,
+			),
 		).toEqual(expected);
 		world.gameTime += period;
 	}
@@ -229,10 +235,16 @@ test("production reuses the generated market across changing epochs", () => {
 	};
 	const station = f.voyage.to;
 	const row = start.galaxies[0].freight!.stations[station];
-	refineryInputs(record, station, {}, start.gameTime, row);
+	refineryInputs(
+		{ seed: start.seed, record },
+		station,
+		{},
+		start.gameTime,
+		row,
+	);
 	const once = reads;
 	expect(once).toBeGreaterThan(0);
-	refineryInputs(record, station, {}, end, row);
+	refineryInputs({ seed: start.seed, record }, station, {}, end, row);
 	expect(reads).toBe(once);
 });
 

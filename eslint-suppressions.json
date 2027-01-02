@@ -1056,7 +1056,7 @@
   },
   "scripts/probe-death.mjs": {
     "seelite/no-comments": {
-      "count": 60
+      "count": 59
     }
   },
   "scripts/probe-derelict.mjs": {

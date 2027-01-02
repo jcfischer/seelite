@@ -39,10 +39,13 @@ async function resume(checkpoint) {
 		g.saveFlush("quit");
 		await g.saveStore.settled();
 		if (key) {
-			const { industrialJourney } = await import(
+			const { industrialJourney, marketSeedCheckpoint } = await import(
 				"/scripts/lib/industrial-journey.ts"
 			);
-			const save = industrialJourney()[key];
+			const save =
+				key === "marketSeed"
+					? marketSeedCheckpoint().save
+					: industrialJourney()[key];
 			await g.save.backend.writeMany(
 				key,
 				["live", "lastDocked"],
@@ -231,6 +234,79 @@ try {
 	await state(
 		"a fresh boot flies that Freighter with one debit",
 		expected.finish,
+	);
+	await resume("marketSeed");
+	await page.evaluate(() =>
+		cancelAnimationFrame(window.__seelite.animationFrame),
+	);
+	await tab("Market");
+	const machinery = () =>
+		page.locator('[data-live-market-row="Machinery"] [data-live-shelf]');
+	const shelfBefore = Number.parseInt(await machinery().innerText(), 10);
+	const debit = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { marketSeedCheckpoint } = await import(
+			"/scripts/lib/industrial-journey.ts"
+		);
+		const { dispatchFreight, LIVE_INDUSTRY } = await import(
+			"/src/load-freight.ts"
+		);
+		const { generateGalaxy } = await import("/src/galaxy.ts");
+		const { freightStockNow } = await import("/src/world-state.ts");
+		const { voyage } = marketSeedCheckpoint();
+		const world = { ...g.commerceWorld, gameTime: voyage.departureAtS };
+		const stock = (w) =>
+			freightStockNow(w, g.world.system.record).ports[voyage.from].goods
+				.Machinery.stock;
+		const before = stock(world);
+		const out = dispatchFreight(
+			world,
+			generateGalaxy(world.seed, 0),
+			LIVE_INDUSTRY,
+			[voyage],
+		);
+		const loaded =
+			out.committed[0].manifest.find((l) => l.good === "Machinery")?.tonnes ??
+			0;
+		g.world.gameTime = world.gameTime;
+		g.adoptWorld(out.world);
+		let steps = 0;
+		while (!g.updateTrafficAuthority() || g.freightPending()) {
+			if (++steps > 10000) throw Error("market stock did not settle");
+			await new Promise(requestAnimationFrame);
+		}
+		g.updateCockpit();
+		return {
+			before,
+			loaded,
+			after: stock(g.commerceWorld),
+			pending: g.freightPending(),
+		};
+	});
+	check(
+		"the freight clock has settled before reading the visible shelf",
+		!debit.pending,
+		debit,
+	);
+	const shelfAfter = Number.parseInt(await machinery().innerText(), 10);
+	check(
+		"the visible Machinery shelf and freight ledger spend the same three tonnes",
+		shelfBefore === 3 &&
+			debit.before === 3 &&
+			debit.loaded === 3 &&
+			debit.after === 0 &&
+			shelfAfter === 0,
+		{ shelfBefore, ...debit, shelfAfter },
+	);
+	await resume();
+	await page.evaluate(() =>
+		cancelAnimationFrame(window.__seelite.animationFrame),
+	);
+	await tab("Market");
+	check(
+		"the spent shelf remains empty after a real reload",
+		Number.parseInt(await machinery().innerText(), 10) === 0,
+		await machinery().innerText(),
 	);
 } finally {
 	await browser.close();

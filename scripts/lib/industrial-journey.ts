@@ -44,6 +44,23 @@ import { yardCommerceEnvelope } from "../../src/holdings";
 import { hullReachFrom } from "../../src/hull-reach";
 import { rungsOf } from "../../src/ladder";
 import { marketStationOf } from "../../src/market";
+import {
+	freightVoyage,
+	marketSeedDeficits,
+} from "../../tests/helpers/freight-voyage";
+
+export function marketSeedCheckpoint() {
+	const { before, voyage } = freightVoyage();
+	const world = structuredClone(before);
+	world.gameTime -= 120;
+	world.galaxies[0].deficits = marketSeedDeficits(world, voyage);
+	const commander = newCommanderRecord("courier", {
+		systemIndex: 2,
+		firstDay: "guided",
+	});
+	commander.dockedAt = voyage.from;
+	return { save: reload({ world, commander }), voyage };
+}
 
 const reload = (e: SaveEnvelope) =>
 	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
@@ -286,10 +303,14 @@ export function industrialJourney() {
 	const initial = newCommanderRecord("courier", { systemIndex: record.index });
 	initial.state.credits = 100000;
 	initial.dockedAt = input.voyage.from;
-	const pilot = reload({ world: start, commander: freighterPilot(initial) });
+	const pilot = reload({
+		world: route.beforeLaunch,
+		commander: freighterPilot(initial),
+	});
 	const bought = trade(trade(pilot, "Machinery", 1), ore, 10);
+	const departed = { ...bought, world: route.sail(bought.world, input) };
 
-	const missed = beforeBatch("missed", bought.world);
+	const missed = beforeBatch("missed", departed.world);
 	const docked = reload({
 		world: missed,
 		commander: { ...bought.commander, dockedAt: source },
@@ -337,8 +358,8 @@ export function industrialJourney() {
 			departureS: voyage.departureAtS,
 			dockedS: at,
 		})),
-		machinery: load(start, input, "Machinery"),
-		intact: arrival(beforeBatch("intact", bought.world)).summary,
+		machinery: load(departed.world, input, "Machinery"),
+		intact: arrival(beforeBatch("intact", departed.world)).summary,
 		missed: arrival(missed).summary,
 		repaired: shipment.summary,
 		deliveries,

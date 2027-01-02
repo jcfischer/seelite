@@ -41,6 +41,7 @@ import {
 	isDriveBell,
 } from "./ship-mesh";
 import { isLevelStandIn } from "./ship-detail";
+import { reachableSurface } from "./throat-ray";
 import { finishHullWork } from "./hull-install-work";
 import type { VentLevels } from "./sim";
 
@@ -320,7 +321,9 @@ function* measureUnplacedThroatSteps(
 		// From well outside on the exhaust side, inward along the push: the
 		// first metal met is where the gas leaves the hull.
 		caster.set(table.clone().addScaledVector(dir, -2 * reach), dir);
-		const hit = caster.intersectObjects(meshes, false).find((h) => h.face);
+		const hit = caster
+			.intersectObjects(reachableSurface(caster.ray, meshes), false)
+			.find((h) => h.face);
 		const { along, gapKm } = hit
 			? { along: hit.point.clone().sub(table).dot(dir), gapKm: 0 }
 			: closestApproach(vertexArray(), table, dir, 0.01 * reach);

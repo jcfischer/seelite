@@ -397,6 +397,7 @@ test("a real snapshot reads each system's own stations and lawful tonne goods", 
 			generateContents(r).stations.some((s) => s.id === stations[0].id),
 	)!;
 	const snap = freightSnapshot({
+		seed: 47,
 		records: [record, neighbour],
 		deficits: {},
 		atS: 0,
@@ -408,6 +409,7 @@ test("a real snapshot reads each system's own stations and lawful tonne goods", 
 	for (const name of Object.keys(snap.ports[mine].goods))
 		expect(commodity(name)).toMatchObject({ unit: "t", illegal: false });
 	const shut = freightSnapshot({
+		seed: 47,
 		records: [record],
 		deficits: {},
 		atS: 0,
@@ -423,7 +425,7 @@ test("a real snapshot reads each system's own stations and lawful tonne goods", 
 test("a snapshot decays the market's memory to its own moment", () => {
 	const key = carrierKey(record.index, stations[0].localCarrierId);
 	const at = (deficits: Parameters<typeof freightSnapshot>[0]["deficits"]) =>
-		freightSnapshot({ records: [record], deficits, atS: 1200 });
+		freightSnapshot({ seed: 47, records: [record], deficits, atS: 1200 });
 	const rested = at({});
 	expect(rested.frozen).toEqual([]);
 	const station = stations[0];
@@ -432,7 +434,7 @@ test("a snapshot decays the market's memory to its own moment", () => {
 			marketRow(
 				commodity(good),
 				record.economy,
-				marketStationOf(station, record.seed),
+				marketStationOf(station, 47),
 				20,
 			).quantity,
 		);
@@ -494,6 +496,7 @@ test("an inter-system haul keeps both systems' ports apart", () => {
 	expect([back.from, back.to]).toEqual([out.to, out.from]);
 	expect([out.direction, back.direction]).toEqual(["outbound", "return"]);
 	const snap = freightSnapshot({
+		seed: 47,
 		records: [record, galaxy.systems[Number(out.to.split(":")[0])]],
 		deficits: {},
 		atS: out.departureAtS - 1,
@@ -502,7 +505,12 @@ test("an inter-system haul keeps both systems' ports apart", () => {
 		expect(load.planned).toBe(true);
 		expect(load.skipped).not.toBe("wrong-port");
 	}
-	const home = freightSnapshot({ records: [record], deficits: {}, atS: 0 });
+	const home = freightSnapshot({
+		seed: 47,
+		records: [record],
+		deficits: {},
+		atS: 0,
+	});
 	expect(planFreight(home, [out])[0].skipped).toBe("wrong-port");
 });
 
@@ -523,7 +531,12 @@ test("a new reservation takes the planned departure line and survives a save", (
 		freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
 	);
 	const station = stations.find((s) => s.id === b.from)!;
-	const source = freightSnapshot({ records: [record], deficits: {}, atS: 0 });
+	const source = freightSnapshot({
+		seed: 47,
+		records: [record],
+		deficits: {},
+		atS: 0,
+	});
 	expect(b.tonnes).toBeLessThanOrEqual(
 		source.ports[carrierKey(record.index, station.localCarrierId)].goods[b.good]
 			.stock,
@@ -557,9 +570,8 @@ test("an unshipped candidate reserves nothing and leaves no shortage", () => {
 		] = {
 			goods: Object.fromEntries(
 				Object.keys(
-					freightSnapshot({ records: [record], deficits: {}, atS: 0 }).ports[
-						carrierKey(record.index, station.localCarrierId)
-					].goods,
+					freightSnapshot({ seed: 47, records: [record], deficits: {}, atS: 0 })
+						.ports[carrierKey(record.index, station.localCarrierId)].goods,
 				).map((good) => [good, 63]),
 			),
 			updatedAt: 0,

@@ -93,8 +93,8 @@ test("missed Machinery leaves a half tonne. Resupply converts the three grades a
 	const result = refineryOutputReport();
 	expect(result).toMatchObject({
 		stockRecovery: false,
-		missedMachineryT: 10,
-		restoredMachineryT: 6,
+		missedMachineryT: 5,
+		restoredMachineryT: 13,
 		withoutResupply: 0,
 		stockedAlloysT: 3,
 		remainderT: 0.1,
@@ -308,7 +308,7 @@ test("a booked delivery at a run's exact deadline is available to that run", () 
 	expect(settled.galaxies[0].freight!.loads).toHaveLength(0);
 	expect(
 		freightStockNow(settled, route.record).ports[station].goods.Machinery.stock,
-	).toBe(9);
+	).toBe(4);
 	expect(settled.galaxies[0].freight!.stations[station].goods.Alloys).toBe(1);
 });
 test("live clock reads reuse the earliest committed deadline and ignore legacy production events", () => {

@@ -1259,6 +1259,9 @@ check(
 // projection the till uses, then wait for the normal frame loop to redraw it.
 const fadedShelf = await page.evaluate(async () => {
 	const g = window.__seelite;
+	const { settleProbeClock } = await import(
+		"/scripts/lib/settle-probe-clock.mjs"
+	);
 	g.setHeadLook("forward");
 	document.querySelector('[data-live-station-tab="Market"]')?.click();
 	const { MARKET_PERIOD_MIN, DEFICIT_HALF_LIFE_MIN, marketEpoch } =
@@ -1303,6 +1306,7 @@ const fadedShelf = await page.evaluate(async () => {
 		before.shelf ===
 		`${shownAfterTrade?.quantity} ${shownAfterTrade?.commodity.unit}`;
 	g.world.gameTime += (DEFICIT_HALF_LIFE_MIN + 1) * 60;
+	settleProbeClock(g);
 	const { stationMarketScreen, priceLabel } = await import(
 		"/src/station-console.ts"
 	);
@@ -1310,6 +1314,15 @@ const fadedShelf = await page.evaluate(async () => {
 	const context = g.dockedStationContext();
 	const row = stationMarketScreen({
 		station: context.market,
+		stockMovements:
+			context.envelope.freight?.stations[context.stationKey]?.goods,
+		stockDeficitOf: (name) =>
+			readDeficit(
+				context.envelope.freight?.stockDeficits ?? context.envelope.deficits,
+				context.stationKey,
+				name,
+				context.gameTimeMin,
+			),
 		economy: context.economy,
 		gameTimeMin: context.gameTimeMin,
 		deficitOf: (name) =>
@@ -1374,6 +1387,7 @@ check(
 // than further deficit decay must redraw a row that the pilot has not touched.
 const epochTurn = await page.evaluate(async () => {
 	const g = window.__seelite;
+	const { advanceTo } = await import("/src/world-state.ts");
 	const { MARKET_PERIOD_MIN, marketEpoch } = await import("/src/market.ts");
 	const { stationMarketScreen, priceLabel } = await import(
 		"/src/station-console.ts"
@@ -1391,8 +1405,19 @@ const epochTurn = await page.evaluate(async () => {
 	const projected = (timeS) => {
 		g.world.gameTime = timeS;
 		const context = g.dockedStationContext();
+		const envelope = advanceTo(g.commerceWorld, timeS).galaxies[
+			context.galaxyIndex
+		];
 		return stationMarketScreen({
 			station: context.market,
+			stockMovements: envelope.freight?.stations[context.stationKey]?.goods,
+			stockDeficitOf: (name) =>
+				readDeficit(
+					envelope.freight?.stockDeficits ?? envelope.deficits,
+					context.stationKey,
+					name,
+					context.gameTimeMin,
+				),
 			economy: context.economy,
 			gameTimeMin: context.gameTimeMin,
 			deficitOf: (name) =>

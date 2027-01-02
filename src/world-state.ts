@@ -1579,6 +1579,7 @@ export function freightStockNow(
 ): FreightSnapshot {
 	const env = world.galaxies[record.galaxy];
 	const snapshot = freightSnapshot({
+		seed: world.seed,
 		records: [record],
 		deficits: env.freight?.stockDeficits ?? env.deficits,
 		atS: world.gameTime,
@@ -2612,7 +2613,7 @@ function* settleProduction(
 				systemIndexOfKey(station)
 			];
 			const available = refineryInputs(
-				record,
+				{ seed: world.seed, record },
 				station,
 				env.freight.stockDeficits ?? env.deficits,
 				world.gameTime,

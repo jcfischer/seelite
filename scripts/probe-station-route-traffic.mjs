@@ -1344,7 +1344,7 @@ try {
 		const g = window.__seelite;
 		const sim = await import("/src/sim.ts");
 		const W = await import("/src/world-state.ts");
-		g.world = sim.makeWorldAtSystem(47, 0);
+		g.world = sim.makeWorldAtSystem(47, 2);
 		g.commerceWorld = W.newWorld(g.world.seed);
 		g.clearTrafficPresentation();
 		g.trafficSystemIndex = -1;

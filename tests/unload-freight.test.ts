@@ -1263,7 +1263,7 @@ function marketInput(
 	return {
 		commander: changeCash(newCommanderRecord("courier").state, 100000),
 		stationKey,
-		station: marketStationOf(station, f.record.seed),
+		station: marketStationOf(station, world.seed),
 		economy: f.record.economy,
 		displayTL: f.record.displayTL,
 		gameTimeMin: world.gameTime / 60,
@@ -1698,9 +1698,11 @@ test("a partial recovery moves only the units actually admitted to the pilot's h
 	expect(refused.holdings).toBe(moved.holdings);
 	const expired = advanceTo(moved.world, lost.gameTime + CANISTER_LIFETIME_S);
 	expect(expired.galaxies[0].freight!.loads).toEqual([]);
-	expect(expired.galaxies[0].freight!.cursors[load.carrier].losses).toEqual({
-		[line.good]: line.units - 17,
-	});
+	expect(expired.galaxies[0].freight!.cursors[load.carrier].losses).toEqual(
+		Object.fromEntries(
+			load.lines.map((l) => [l.good, l.units - (l === line ? 17 : 0)]),
+		),
+	);
 });
 
 test("a failed durable unload keeps the checkpoint; retry and read-back deliver once", async () => {

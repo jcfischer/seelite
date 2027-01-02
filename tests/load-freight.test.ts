@@ -341,7 +341,7 @@ test("the visible market and dated scanner read committed cargo without moving s
 		(s) => carrierKey(record.index, s.localCarrierId) === voyage.from,
 	)!;
 	const rows = stationMarketScreen({
-		station: marketStationOf(station, record.seed),
+		station: marketStationOf(station, world.seed),
 		economy: record.economy,
 		gameTimeMin: world.gameTime / 60,
 		deficitOf: () => 0,
@@ -353,7 +353,7 @@ test("the visible market and dated scanner read committed cargo without moving s
 	const till = {
 		commander: { ...newCommander("freighter"), credits: 1_000_000 },
 		deficits: world.galaxies[0].deficits,
-		station: marketStationOf(station, record.seed),
+		station: marketStationOf(station, world.seed),
 		stationKey: voyage.from,
 		economy: record.economy,
 		gameTimeMin: world.gameTime / 60,

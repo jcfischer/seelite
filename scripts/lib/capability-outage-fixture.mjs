@@ -4,6 +4,9 @@ export async function placeCapabilityOutage(page, recovered = false) {
 		const g = window.__seelite;
 		const W = await import("/src/world-state.ts");
 		const C = await import("/src/capability-slots.ts");
+		const { settleProbeClock } = await import(
+			"/scripts/lib/settle-probe-clock.mjs"
+		);
 		g.clockHeld = true;
 		const record = g.world.system.record;
 		const station = g.world.system.contents.stations.find(
@@ -40,6 +43,7 @@ export async function placeCapabilityOutage(page, recovered = false) {
 			g.world.gameTime = at;
 			g.commerceWorld = W.advanceTo(g.commerceWorld, at);
 		}
+		settleProbeClock(g);
 		(await import("/scripts/lib/commander-fixture.ts")).setCommanderFixture(g, {
 			credits: 100000,
 			cargo: { Food: 1 },
