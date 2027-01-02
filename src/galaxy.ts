@@ -249,6 +249,7 @@ export const ECONOMY_NAMES = [
 
 /** One system, as the galaxy knows it. What is *in* it is `system.ts`. */
 export interface SystemRecord {
+	readonly meridianFallback?: true;
 	galaxy: number;
 	/** 0…255 within its galaxy. */
 	index: number;
@@ -558,13 +559,15 @@ export function isConnected(
  * preview.
  */
 const LAYOUT_CACHE_LIMIT = 16;
-const layoutCache = new Map<string, { positions: Vec3[]; attempt: number }>();
+interface Layout {
+	positions: Vec3[];
+	attempt: number;
+	meridianFallback: number | undefined;
+}
+const layoutCache = new Map<string, Layout>();
 const galaxyOfLayout = new WeakMap<object, Galaxy>();
 
-export function layoutGalaxy(
-	worldSeed: number,
-	galaxy: number,
-): { positions: Vec3[]; attempt: number } {
+export function layoutGalaxy(worldSeed: number, galaxy: number): Layout {
 	const key = `${worldSeed >>> 0}:${galaxy}`;
 	const cached = layoutCache.get(key);
 	if (cached) return cached;
@@ -578,7 +581,16 @@ export function layoutGalaxy(
 			);
 		}
 		if (isConnected(positions)) {
-			const result = { positions, attempt };
+			const result = {
+				positions,
+				attempt,
+				meridianFallback: meridianFallback(
+					positions,
+					worldSeed,
+					galaxy,
+					attempt,
+				),
+			};
 			if (layoutCache.size >= LAYOUT_CACHE_LIMIT) {
 				// Insertion-ordered, so the first key is the oldest.
 				const oldest = layoutCache.keys().next().value;
@@ -603,25 +615,13 @@ export const clearLayoutCache = (): void => layoutCache.clear();
 const clamp = (x: number, lo: number, hi: number): number =>
 	Math.min(hi, Math.max(lo, x));
 
-/**
- * One system record, from its position in the cluster.
- *
- * Separate from `layoutGalaxy` because the position is a galaxy-level fact
- * (it depends on the attempt) while everything below is a system-level one. It
- * takes the position rather than re-deriving it so that a caller holding a
- * layout does not pay for the bisection twice.
- *
- * Draw order inside `POLITY` is fixed: government jitter, then economy. Both
- * come from the same stream, so inserting a draw between them moves every
- * economy in the galaxy.
- */
-export function systemFromPosition(
+function polityFromPosition(
 	worldSeed: number,
 	galaxy: number,
 	attempt: number,
 	index: number,
 	pos: Vec3,
-): SystemRecord {
+) {
 	const seed = systemSeedFor(worldSeed, galaxy, attempt, index);
 	const radiusLy = Math.sqrt(lengthSq(pos));
 	// **The profile coordinate, not the Euclidean distance.** See
@@ -665,6 +665,79 @@ export function systemFromPosition(
 	const population = 4 * tech + economy + government + 1;
 	const productivity = ((economy ^ 7) + 3) * (government + 4) * population * 8;
 
+	return {
+		seed,
+		radiusLy,
+		t,
+		government,
+		economy,
+		tech,
+		displayTL,
+		population,
+		productivity,
+	};
+}
+export function meridianEligible(
+	record: Pick<SystemRecord, "population" | "displayTL">,
+) {
+	return record.displayTL >= 14 && record.population >= 55;
+}
+function meridianFallback(
+	positions: Vec3[],
+	worldSeed: number,
+	galaxy: number,
+	attempt: number,
+) {
+	const candidates = [];
+	for (const [index, pos] of positions.entries()) {
+		const candidate = polityFromPosition(
+			worldSeed,
+			galaxy,
+			attempt,
+			index,
+			pos,
+		);
+		if (meridianEligible(candidate)) return undefined;
+		candidates.push({
+			index,
+			displayTL: candidate.displayTL,
+			seed: candidate.seed,
+		});
+	}
+	return candidates.sort(
+		(a, b) => b.displayTL - a.displayTL || a.seed - b.seed,
+	)[0].index;
+}
+/**
+ * One system record, from its position in the cluster.
+ *
+ * Separate from `layoutGalaxy` because the position is a galaxy-level fact
+ * (it depends on the attempt) while everything below is a system-level one. It
+ * takes the position rather than re-deriving it so that a caller holding a
+ * layout does not pay for the bisection twice.
+ *
+ * Draw order inside `POLITY` is fixed: government jitter, then economy. Both
+ * come from the same stream, so inserting a draw between them moves every
+ * economy in the galaxy.
+ */
+export function systemFromPosition(
+	worldSeed: number,
+	galaxy: number,
+	attempt: number,
+	index: number,
+	pos: Vec3,
+): SystemRecord {
+	const {
+		seed,
+		radiusLy,
+		t,
+		government,
+		economy,
+		tech,
+		displayTL,
+		population,
+		productivity,
+	} = polityFromPosition(worldSeed, galaxy, attempt, index, pos);
 	const name = systemName(stream(seed, DOMAIN.NAME));
 	const description = planetDescription(name, stream(seed, DOMAIN.DESC));
 
@@ -687,14 +760,33 @@ export function systemFromPosition(
 	};
 }
 
+function recordInLayout(
+	worldSeed: number,
+	galaxy: number,
+	index: number,
+	layout: Layout,
+): SystemRecord {
+	const record = systemFromPosition(
+		worldSeed,
+		galaxy,
+		layout.attempt,
+		index,
+		layout.positions[index],
+	);
+	return index === layout.meridianFallback
+		? { ...record, meridianFallback: true }
+		: record;
+}
+
 /**
  * One system on its own — the property the hash-per-system substrate exists to
  * provide, and the one that would have failed under Bell's chain.
  *
  * It still needs the galaxy's layout, because a system's *position* is a
  * galaxy-level fact: the attempt number is part of its seed. What it does not
- * do is generate any other system's *record* — no name, no polity, no
- * description is computed for a system nobody asked for.
+ * do is generate any other system's *record* — no name or
+ * description is computed for a system nobody asked for. The layout compares
+ * polity scores to ensure a Meridian host.
  *
  * The layout itself is memoised (see `layoutGalaxy`), so the first call in a
  * session pays for it and the rest do not. Without that this function reads as
@@ -706,13 +798,11 @@ export function systemAt(
 	galaxy: number,
 	index: number,
 ): SystemRecord {
-	const { positions, attempt } = layoutGalaxy(worldSeed, galaxy);
-	return systemFromPosition(
+	return recordInLayout(
 		worldSeed,
 		galaxy,
-		attempt,
 		index,
-		positions[index],
+		layoutGalaxy(worldSeed, galaxy),
 	);
 }
 
@@ -731,10 +821,8 @@ export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
 		index: galaxy,
 		attempt: layout.attempt,
 		systems: Object.freeze(
-			layout.positions.map((pos, index) =>
-				Object.freeze(
-					systemFromPosition(worldSeed, galaxy, layout.attempt, index, pos),
-				),
+			layout.positions.map((_, index) =>
+				Object.freeze(recordInLayout(worldSeed, galaxy, index, layout)),
 			),
 		),
 	});

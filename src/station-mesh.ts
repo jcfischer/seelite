@@ -49,6 +49,7 @@
  * would buy nothing §7 rests identity on.
  */
 
+import { buildMeridian, type MeridianPaint } from "./meridian-mesh";
 import {
 	PAD_CUE_PROUD_KM,
 	PAD_VENT_BANK_KM,
@@ -143,6 +144,7 @@ import {
 } from "./station-visuals";
 import { type DetailLevel, detailLevel } from "./detail-level";
 import {
+	INTERIOR_GROUP_NAME,
 	NAMEPLATE_NAME,
 	buildStationInterior,
 	ringAround,
@@ -193,6 +195,10 @@ export function stationSilhouetteKm(
 /** What the renderer gets back: a root oriented to the aperture axis, and the
  *  part of it that spins. */
 export interface StationMesh {
+	meridian?: ReturnType<typeof buildMeridian> & {
+		bay: THREE.Object3D;
+		shade: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+	};
 	animate?: (time: number) => void;
 	/** Local **+Z is the aperture axis**, and the object is one core radius
 	 *  across — the caller aims this and scales it by `radiusKm × layerFactor`,
@@ -6926,7 +6932,53 @@ export function buildStationForm(
 export function buildStationMesh(
 	station: StationPlan,
 	color: number,
+	paint?: MeridianPaint,
 ): StationMesh {
+	if (station.meridian) {
+		const meridian = buildMeridian(station.meridian, paint);
+		const fixtures: StationFixture[] = [];
+		const spinner = buildAperture(
+			"trade",
+			fixtures,
+			STATION_GEOMETRY.trade.aperturePlaneKm,
+			station.berthSeed,
+			0.024,
+		);
+		const bay = spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
+		const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
+		const shade = new THREE.Mesh(
+			new THREE.PlaneGeometry(aperture.widthKm, aperture.heightKm),
+			new THREE.MeshBasicMaterial({
+				color: 0x101820,
+				transparent: true,
+				depthWrite: false,
+			}),
+		);
+		shade.position.z = aperturePlaneKm - 0.002;
+		shade.name = "meridian-bay-shade";
+		shade.renderOrder = 1;
+		spinner.add(shade);
+		const root = normalise("trade", [spinner, meridian.root]);
+		const nameplates: THREE.Mesh[] = [];
+		spinner.traverse((o) => {
+			if (o.name === NAMEPLATE_NAME && o instanceof THREE.Mesh)
+				nameplates.push(o);
+		});
+		return {
+			meridian: { ...meridian, bay, shade },
+			root,
+			spinner,
+			fixtures,
+			type: "trade",
+			formId: station.formId,
+			silhouetteKm: 0.6,
+			detail: "full",
+			accessories: [],
+			nameplates,
+			greebles: [],
+			dispose: () => disposeSubtree(root),
+		};
+	}
 	return buildStationForm(
 		station.type,
 		station.formId,
@@ -6986,6 +7038,14 @@ export function updateStationVisuals(
 	quality: StationQuality,
 ): void {
 	mesh.animate?.(gameTime);
+	mesh.meridian?.update(gameTime, distanceKm, quality);
+	if (mesh.meridian) {
+		mesh.spinner.visible = distanceKm < 100;
+		const { bay, shade } = mesh.meridian;
+		bay.visible = distanceKm < 4;
+		shade.material.opacity = THREE.MathUtils.smoothstep(distanceKm, 2, 4);
+		shade.visible = shade.material.opacity > 0;
+	}
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);
 	if (level !== "outline") mesh.lateDetail?.request();

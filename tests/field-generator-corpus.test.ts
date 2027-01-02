@@ -389,8 +389,8 @@ describe("slot stability of the bank (#948 D2)", () => {
 });
 
 describe("identity and versions (#948 D6)", () => {
-	test("fields are not carriers, and the world generator is 11", () => {
-		expect(WORLD_GENERATOR_VERSION).toBe(11);
+	test("fields remain independent of generator 12", () => {
+		expect(WORLD_GENERATOR_VERSION).toBe(12);
 		expect(FIELD_GENERATOR_VERSION).toBe(3);
 		for (const c of enumerateCarriers(FINGERPRINT_WORLD, 0))
 			expect(c.localCarrierId.startsWith("field-")).toBe(false);

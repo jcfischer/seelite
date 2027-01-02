@@ -4,6 +4,7 @@ import { interiorOfStation } from "../src/dock-session";
 import { generateGalaxy } from "../src/galaxy";
 import { HULL_IDS, HULL_SPECS } from "../src/hull";
 import {
+	acceptsNpcTraffic,
 	clearancePromotion,
 	compareStationTurns,
 	type LaneRequest,
@@ -75,8 +76,8 @@ describe("station Traffic roster", () => {
 		}
 	});
 
-	test("Traffic slots join the version-11 persistence Carrier namespace", () => {
-		expect(WORLD_GENERATOR_VERSION).toBe(11);
+	test("Traffic slots join the version-12 persistence Carrier namespace", () => {
+		expect(WORLD_GENERATOR_VERSION).toBe(12);
 		const generated = [...enumerateCarriers(WORLD, 0)];
 		const traffic = generated.filter((carrier) =>
 			carrier.localCarrierId.includes("/traffic-"),
@@ -477,4 +478,15 @@ test("materialization is inclusive at 10,000 km and preserves contact identity",
 			12_000,
 		),
 	).toBeNull();
+});
+
+test("local and intersystem traffic share the same visitor and lawful destination rules", () => {
+	const trade = { type: "trade" } as const;
+	const outpost = { type: "outpost" } as const;
+	const city = { ...trade, meridian: 1 } as const;
+	for (const home of [trade, outpost, undefined]) {
+		expect(acceptsNpcTraffic(home, city)).toBe(false);
+		expect(acceptsNpcTraffic(home, trade)).toBe(home !== outpost);
+		expect(acceptsNpcTraffic(home, outpost)).toBe(home !== trade);
+	}
 });

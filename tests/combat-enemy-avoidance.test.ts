@@ -107,8 +107,8 @@ interface Run {
 }
 
 function placedStations(world: World) {
-	return world.system.contents.stations.filter((s) =>
-		world.system.byId.has(s.id),
+	return world.system.contents.stations.filter(
+		(s) => !s.meridian && world.system.byId.has(s.id),
 	);
 }
 
@@ -158,6 +158,8 @@ function sweepStep(
 }
 
 interface FlyOptions {
+	meridian?: -1 | 1;
+	wideStart?: boolean;
 	seed: number;
 	stationIndex: number;
 	bearing: number;
@@ -201,14 +203,19 @@ function flyBesideStation(o: FlyOptions): Run {
 	const world = worldInRefineryForm(o.seed, o.refineryForm, o.tradeForm);
 	const system = world.system;
 	const placed = placedStations(world);
-	const station = placed[o.stationIndex % placed.length];
+	const station = o.meridian
+		? system.contents.stations.find((s) => s.meridian === o.meridian)!
+		: placed[o.stationIndex % placed.length];
 	const where = () => {
 		const body = system.byId.get(station.id);
 		if (!body) throw new Error(`${station.id} is not placed`);
 		return body.pos;
 	};
 	const stationVel = (t: number) => bodyVelocity(system, station.id, t);
-	const keep = proxyReachKm(stationProxyOf(station)) + AVOID_CLEARANCE_KM;
+	const keep =
+		(station.meridian && !o.wideStart
+			? 3.6
+			: proxyReachKm(stationProxyOf(station))) + AVOID_CLEARANCE_KM;
 	const dir = normalizeOr(
 		v3(Math.cos(o.bearing), 0.4 * Math.sin(3 * o.bearing), Math.sin(o.bearing)),
 		v3(1, 0, 0),
@@ -1140,4 +1147,44 @@ describe("the game hands its fights the solids", () => {
 		expect(methodBodyOf(main, "stepTrafficEngagements")).toMatch(/\bsolids,/);
 		expect(main).not.toMatch(/solids:\s*\[\]/);
 	});
+});
+
+test("Meridian: each city stays clear of combat traffic while a gun run reaches its mouth", () => {
+	for (const meridian of [-1, 1] as const) {
+		for (const regime of ["assist-on", "assist-off", "cruise"] as const) {
+			for (const bearing of BEARINGS) {
+				const result = flyBesideStation({
+					seed: 3,
+					stationIndex: 0,
+					meridian,
+					regime,
+					bearing,
+					avoid: true,
+					atMouth: true,
+				});
+				expect(result.met).toBeNull();
+				if (regime === "assist-on")
+					expect(result.fireShare).toBeGreaterThan(0.15);
+				if (regime === "assist-off")
+					expect(result.fireShare).toBeGreaterThan(0);
+			}
+		}
+	}
+});
+
+test("Meridian: a cruise carrier starting beyond the entire proxy clears either port", () => {
+	for (const meridian of [-1, 1] as const) {
+		for (const bearing of BEARINGS) {
+			const result = flyBesideStation({
+				seed: 3,
+				stationIndex: meridian === -1 ? 3 : 4,
+				meridian,
+				regime: "cruise",
+				bearing,
+				avoid: true,
+				wideStart: true,
+			});
+			expect(result.met).toBeNull();
+		}
+	}
 });

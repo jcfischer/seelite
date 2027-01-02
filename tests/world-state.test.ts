@@ -14,6 +14,7 @@
  * typed domains the envelope must carry through a round trip.
  */
 
+import { preMeridian } from "./helpers/pre-meridian";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { derelictSlotCount } from "../src/derelict-slots";
@@ -72,6 +73,10 @@ function legacyWorldFixture(raw: unknown): any {
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 }
 const WORLD = 0x5ee11e;
+const VERSION_11_BASELINE_FINGERPRINTS = [
+	3184663648, 3983124722, 918239107, 2449049888, 233068355, 396838080,
+	3072036612, 2535047707,
+];
 const VERSION_10_BASELINE_FINGERPRINTS = [
 	2240710115, 2950027290, 1577563467, 1853774124, 621039426, 3750933717,
 	1834849230, 1207904577,
@@ -144,7 +149,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		// berths, less the visitor's) in every system `hasRaiderOutpost` admits, 1,148
 		// more; that too is said by kind below. Node #731 added one to three
 		// derelict slots to every system by government, 5,040; by kind below.
-		expect(carriers).toBe(45626);
+		expect(carriers).toBe(45686);
 		// #351 enrolled the relay and its tender: one of each in every system
 		// with a station to watch.
 		let raiders = 0;
@@ -152,6 +157,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		let tenders = 0;
 		let outpostCarriers = 0;
 		let derelicts = 0;
+		let meridianStations = 0;
 		let capabilities = 0;
 		let expectedDerelicts = 0;
 		let expectedRaiders = 0;
@@ -164,6 +170,7 @@ describe("§9.1 namespace and baseline stability", () => {
 				if (c.kind === "relay-tender") tenders++;
 				if (c.kind === "derelict") derelicts++;
 				if (c.kind === "capability") capabilities++;
+				if (c.kind === "station" && !preMeridian(c)) meridianStations++;
 				if (
 					(c.kind === "station" && c.stationType === "outpost") ||
 					(c.kind === "traffic" && c.homeStationType === "outpost")
@@ -177,6 +184,7 @@ describe("§9.1 namespace and baseline stability", () => {
 				if (hasRaiderOutpost(record.government)) expectedOutposts++;
 			}
 		}
+		expect(meridianStations).toBe(20);
 		expect(raiders).toBe(expectedRaiders);
 		expect(relays).toBe(expectedRelays);
 		expect(tenders).toBe(expectedRelays);
@@ -185,6 +193,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		// 21736 is version 5's station and Traffic set, still unmoved.
 		expect(
 			carriers -
+				meridianStations -
 				raiders -
 				relays -
 				tenders -
@@ -201,7 +210,7 @@ describe("§9.1 namespace and baseline stability", () => {
 			systemsWithStations += perSystem.size;
 			widest = Math.max(widest, ...perSystem.values());
 		}
-		expect(widest).toBe(34);
+		expect(widest).toBe(36);
 		expect(systemsWithStations).toBe(8 * 256);
 		// Eight station and Traffic carriers at the least plus one raider slot;
 		// eighteen at the most plus four, and an outpost's two beside those;
@@ -230,7 +239,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		// and #324's four raider slots, and #351's relay and its tender, and node
 		// #491's outpost with its one Traffic carrier, and node #731's three
 		// derelict slots.
-		expect(globalIds.size).toBe(37);
+		expect(globalIds.size).toBe(43);
 	});
 
 	test("station and Traffic carrier metadata stay structurally discriminated", () => {
@@ -316,6 +325,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		for (const c of enumerateCarriers(WORLD, galaxy)) {
 			if (
 				!keep(c) ||
+				!preMeridian(c) ||
 				isOutpostCarrier(c) ||
 				isDerelict(c) ||
 				c.kind === "capability"
@@ -341,6 +351,11 @@ describe("§9.1 namespace and baseline stability", () => {
 		number,
 		{ kinds: GeneratedCarrier["kind"][]; goldens: number[]; baseline?: boolean }
 	> = {
+		11: {
+			kinds: [],
+			goldens: VERSION_11_BASELINE_FINGERPRINTS,
+			baseline: true,
+		},
 		10: {
 			kinds: [
 				"station",
@@ -412,7 +427,9 @@ describe("§9.1 namespace and baseline stability", () => {
 						? carrierBaselineFingerprint(
 								WORLD,
 								g,
-								(c) => c.kind !== "capability",
+								(c) =>
+									preMeridian(c) &&
+									(version === "11" || c.kind !== "capability"),
 							)
 						: migrationIdentityFingerprint(g, (c) => kinds.includes(c.kind)),
 				),
@@ -430,7 +447,10 @@ describe("§9.1 namespace and baseline stability", () => {
 					WORLD,
 					g,
 					(c) =>
-						!isOutpostCarrier(c) && !isDerelict(c) && c.kind !== "capability",
+						!isOutpostCarrier(c) &&
+						!isDerelict(c) &&
+						preMeridian(c) &&
+						c.kind !== "capability",
 				),
 			),
 		).toEqual(VERSION_8_BASELINE_FINGERPRINTS);
@@ -451,7 +471,7 @@ describe("§9.1 namespace and baseline stability", () => {
 				carrierBaselineFingerprint(
 					WORLD,
 					g,
-					(c) => !isDerelict(c) && c.kind !== "capability",
+					(c) => !isDerelict(c) && preMeridian(c) && c.kind !== "capability",
 				),
 			),
 		).toEqual(VERSION_9_BASELINE_FINGERPRINTS);
@@ -460,7 +480,11 @@ describe("§9.1 namespace and baseline stability", () => {
 	test("version 11 moves no version-10 carrier", () => {
 		expect(
 			[0, 1, 2, 3, 4, 5, 6, 7].map((g) =>
-				carrierBaselineFingerprint(WORLD, g, (c) => c.kind !== "capability"),
+				carrierBaselineFingerprint(
+					WORLD,
+					g,
+					(c) => preMeridian(c) && c.kind !== "capability",
+				),
 			),
 		).toEqual(VERSION_10_BASELINE_FINGERPRINTS);
 	});
@@ -473,7 +497,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		// Identity, type, parent and generated placement, hashed. It goes red on
 		// any generator change that moves a station — which is exactly when
 		// `WORLD_GENERATOR_VERSION` owes a bump and a migration.
-		expect(WORLD_GENERATOR_VERSION).toBe(11);
+		expect(WORLD_GENERATOR_VERSION).toBe(12);
 		const fingerprints = [0, 1, 2, 3, 4, 5, 6, 7].map((g) =>
 			carrierBaselineFingerprint(WORLD, g),
 		);
@@ -550,8 +574,8 @@ const VERSION_9_BASELINE_FINGERPRINTS = [
 ];
 
 const GOLDEN_FINGERPRINTS = [
-	3184663648, 3983124722, 918239107, 2449049888, 233068355, 396838080,
-	3072036612, 2535047707,
+	2858117403, 696480735, 1238930865, 3401347081, 3123927866, 2748778214,
+	1697910389, 3756471104,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2665,4 +2689,13 @@ test("belt sweeps append only the next uncharted site in the requested galaxy", 
 	]);
 	expect(twice.galaxies[0]).toBe(world.galaxies[0]);
 	expect(twice.galaxies[galaxy].deposits).toBe(world.galaxies[galaxy].deposits);
+});
+
+test("a generator for pre-capability saves cannot label a current schema", () => {
+	const current = serializeWorld(newWorld(WORLD)) as Record<string, unknown>;
+	const { integrity, ...body } = current;
+	const mixed = { ...body, worldGeneratorVersion: 10 };
+	expect(() =>
+		parseWorld({ ...mixed, integrity: fnv1a(JSON.stringify(mixed)) }),
+	).toThrow("incompatible schema and generator");
 });

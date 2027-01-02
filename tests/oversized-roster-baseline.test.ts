@@ -1,3 +1,4 @@
+import { preMeridian } from "./helpers/pre-meridian";
 import { afterAll, describe, expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { HULL_SPECS } from "../src/hull";
@@ -45,7 +46,7 @@ describe("node #1239: what the swept Pilgrim does to Traffic identity", () => {
 		);
 		expect(
 			Array.from({ length: GALAXY_COUNT }, (_, g) =>
-				carrierBaselineFingerprint(SEED, g),
+				carrierBaselineFingerprint(SEED, g, preMeridian),
 			),
 		).toEqual(GOLDEN);
 	});
@@ -63,7 +64,7 @@ describe("node #1239: what the swept Pilgrim does to Traffic identity", () => {
 			1999,
 		);
 		const fp = Array.from({ length: GALAXY_COUNT }, (_, g) =>
-			carrierBaselineFingerprint(SEED, g),
+			carrierBaselineFingerprint(SEED, g, preMeridian),
 		);
 		expect(fp).toEqual(GOLDEN);
 		setExplorer(OLD);

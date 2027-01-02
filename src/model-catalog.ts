@@ -123,9 +123,11 @@ export const OUTPOST_MODELS = ALL_MODELS.filter(
 );
 
 export function stationModel(station: {
+	meridian?: import("./meridian").MeridianSide;
 	type: string;
 	formId: string;
 }): ModelId | null {
+	if (station.meridian) return null;
 	const id = `${station.type}/${station.formId}`;
 	if (station.type === "trade" && station.formId === "a") return "coriolis";
 	return id in modelLoaders ? (id as ModelId) : null;

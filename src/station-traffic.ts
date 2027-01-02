@@ -12,7 +12,7 @@ import { apertureFrame, frameAtPhase, slotBasis, V_GATE_KMS } from "./docking";
 import { fnv1a } from "./rng";
 import { HULL_SPECS, type HullEnvelope, type HullId } from "./hull";
 import { bodyVelocity, type System, stationOf, stationPose } from "./sim";
-import { STATION_GEOMETRY, type StationType } from "./station";
+import { STATION_GEOMETRY, STATION_LAWFUL, type StationType } from "./station";
 import {
 	berthFits,
 	chooseBerthFrom,
@@ -122,6 +122,16 @@ export interface TrafficActor {
 	schedule: TrafficSchedule;
 }
 
+export function acceptsNpcTraffic(
+	home: Pick<Station, "type"> | undefined,
+	destination: Pick<Station, "type" | "meridian">,
+): boolean {
+	return (
+		!destination.meridian &&
+		(!home || STATION_LAWFUL[destination.type] === STATION_LAWFUL[home.type])
+	);
+}
+
 /** One home-owned actor per berth Traffic may call home — the catalogue minus
  *  the visitor berth §277 reserves. */
 export function stationTrafficRoster(
@@ -132,6 +142,7 @@ export function stationTrafficRoster(
 		cycleMultiple: number;
 	},
 ): TrafficActor[] {
+	if (station.meridian) return [];
 	const interior = stationInterior(
 		station.type,
 		STATION_GEOMETRY[station.type].aperturePlaneKm,

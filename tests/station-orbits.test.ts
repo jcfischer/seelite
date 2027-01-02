@@ -47,7 +47,9 @@ describe("station placement is stable against added draws", () => {
 		// both sides; that every other row is unmoved is the evidence its
 		// placement drew on its own stream. The set-aside count is pinned to the
 		// generator's rule, so the filter cannot hide a station of another type.
-		const all = stationRows(baseline.worldSeed, baseline.galaxies);
+		const all = stationRows(baseline.worldSeed, baseline.galaxies).filter(
+			(row) => !row.includes("station-meridian-"),
+		);
 		const now = all.filter(notOutpostRow);
 		expect(all.length - now.length).toBe(
 			outpostSystems(baseline.worldSeed, baseline.galaxies),
@@ -215,6 +217,10 @@ describe("station orbits clear their host (node #32)", () => {
 		let bandWon = 0;
 		let aboveCrossover = 0;
 		forEachHostedStation((s, host) => {
+			if (s.meridian) {
+				expect(s.orbit.radiusKm).toBeGreaterThanOrEqual(host.radiusKm * 2);
+				return;
+			}
 			if (host.radiusKm > floorCrossoverKm) {
 				// Above the crossover the floor must own the row exactly.
 				aboveCrossover++;

@@ -719,12 +719,17 @@ describe("system contents", () => {
 		return c;
 	};
 
-	test("stations: 1-3, and typed by the rules that gate them (§9.7)", () => {
+	test("stations: 1-3 original ports, plus Meridian where assigned (§9.7)", () => {
 		for (const s of SAMPLE) {
 			const c = contentsOf(s);
-			expect(c.stations.length).toBeGreaterThanOrEqual(1);
-			expect(c.stations.length).toBeLessThanOrEqual(3);
-			const types = c.stations.map((st) => st.type);
+			const types = c.stations
+				.filter((st) => !st.meridian)
+				.map((st) => st.type);
+			expect(types.length).toBeGreaterThanOrEqual(1);
+			expect(types.length).toBeLessThanOrEqual(3);
+			expect(c.stations.length - types.length).toBe(
+				s.meridianFallback || (s.displayTL >= 14 && s.population >= 55) ? 2 : 0,
+			);
 			expect(types).toContain("trade");
 			if (types.includes("shipyard")) {
 				expect(s.displayTL).toBeGreaterThanOrEqual(SHIPYARD_MIN_TL);

@@ -49,6 +49,8 @@
  * that would cross one is cut into the pieces around it (`cutAround`).
  */
 
+import { MERIDIAN_OFFSET_KM, type MeridianSide } from "./meridian";
+import { meridianEnvelope } from "./meridian-envelope";
 import type { Pose, Primitive, SolidMotion } from "./collision";
 import { type ApertureFrame, frameAtPhase, slotBasis } from "./docking";
 import type { StationFormId, StationPlan, StationType } from "./station";
@@ -1238,15 +1240,17 @@ function boundOf(p: ProxyPrimitive): GridBounds {
  * hole that row exists to prevent.
  */
 export function stationProxyOf(station: StationPlan): StationProxy {
-	const key = `${station.type}/${station.formId}:${station.berthSeed}:${station.assemblySeed}`;
+	const key = `${station.meridian}/${station.type}/${station.formId}:${station.berthSeed}:${station.assemblySeed}`;
 	const cached = placedCache.get(key);
 	if (cached) return cached;
-	const proxy = stationProxy(
-		station.type,
-		station.formId,
-		station.berthSeed,
-		station.assemblySeed,
-	);
+	const proxy = station.meridian
+		? proxyOf([], meridianSolids(station.meridian))
+		: stationProxy(
+				station.type,
+				station.formId,
+				station.berthSeed,
+				station.assemblySeed,
+			);
 	if (!proxy)
 		throw new Error(`${station.type} form ${station.formId} has no proxy`);
 	// A handful of stations per system; a long session of jumps is bounded by
@@ -1574,4 +1578,28 @@ function metropolisProxy(seed: number) {
 		fixed,
 		wheels.map(wheelProxy),
 	);
+}
+
+function meridianSolids(side: MeridianSide) {
+	const { boxes, hub } = meridianEnvelope(
+		side,
+		STATION_GEOMETRY.trade.aperturePlaneKm,
+	);
+	boxes.push(...cutAround(hub, bayHoles("trade")));
+	return boxes;
+}
+
+const meridianApproaches = new Map<MeridianSide, StationProxy>();
+export function approachProxy(station: StationPlan): StationProxy {
+	const side = station.meridian;
+	if (!side) return stationProxyOf(station);
+	const cached = meridianApproaches.get(side);
+	if (cached) return cached;
+	const sibling = meridianSolids(side === 1 ? -1 : 1).map((box) => ({
+		...box,
+		cx: box.cx - side * MERIDIAN_OFFSET_KM * 2,
+	}));
+	const proxy = proxyOf([], [...stationProxyOf(station).static, ...sibling]);
+	meridianApproaches.set(side, proxy);
+	return proxy;
 }

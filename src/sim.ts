@@ -46,6 +46,7 @@
  * *positions*, and a unit quaternion has no magnitude to lose precision in.
  */
 
+import { MERIDIAN_AVOIDANCE } from "./meridian-envelope";
 import {
 	type Galaxy,
 	type SystemRecord,
@@ -108,6 +109,7 @@ import {
 	stagedMotion,
 	proxyReachKm,
 	stationProxyOf,
+	approachProxy,
 	stationMotions,
 } from "./station-proxy";
 import {
@@ -327,8 +329,14 @@ function hashId(id: string): number {
 }
 
 /** Generate a system's contents and position them at `gameTime`. */
-export function makeSystem(record: SystemRecord, gameTime: number): System {
+export function makeSystem(
+	record: SystemRecord,
+	gameTime: number,
+	postcardGenerator = Infinity,
+): System {
 	const contents = generateContents(record);
+	if (postcardGenerator < 12)
+		contents.stations = contents.stations.filter((s) => !s.meridian);
 	const bodies = placeBodies(contents, gameTime).map((b) => ({
 		id: b.id,
 		name: b.name,
@@ -555,6 +563,8 @@ export function stationPose(
 	const body = system.byId.get(stationId);
 	if (!body) throw new Error(`station ${stationId} has no placed body`);
 
+	if (station.meridian)
+		return { axis: v3(0, 0, 1), reference: v3(1, 0, 0), phaseRad: 0 };
 	const geometry = STATION_GEOMETRY[station.type];
 	let toward: Vec3;
 	if (geometry.axis === "parent") {
@@ -642,6 +652,7 @@ export function restoreWorld(
 	galaxyIndex: number,
 	systemIndex: number,
 	gameTime: number,
+	postcardGenerator?: number,
 ): World {
 	if (!Number.isInteger(galaxyIndex) || galaxyIndex < 0 || galaxyIndex > 7)
 		throw new Error(`restoreWorld: ${galaxyIndex} is not a galaxy index`);
@@ -656,7 +667,7 @@ export function restoreWorld(
 	// The clock reaches `makeSystem`, so the bodies are placed where it puts
 	// them. Building at zero and assigning `gameTime` afterwards would pass
 	// every field check and leave every planet an orbit out of date.
-	const system = makeSystem(record, gameTime);
+	const system = makeSystem(record, gameTime, postcardGenerator);
 	const ship = {
 		pos: arrivalPoint(record, system.contents, null, gameTime),
 		vel: v3(),
@@ -1956,11 +1967,11 @@ export function stationObstacles(
 ): StationObstacles {
 	const station = stationOf(system, stationId);
 	return {
-		proxy: stationProxyOf(station),
+		proxy: approachProxy(station),
 		staged:
 			berthed.find(({ id }) => id === stationId)?.primitives ?? NONE_BERTHED,
 		spinRpm: station.spinRpm,
-		swing: turnOnOrbit(station.orbit),
+		swing: station.meridian ? v3(0, 0, 0) : turnOnOrbit(station.orbit),
 		coreRadiusKm: STATION_GEOMETRY[station.type].coreRadiusKm,
 	};
 }
@@ -3183,6 +3194,15 @@ export function avoidanceSolids(
 	}
 	for (const station of solidStations(system)) {
 		const { pos } = bodyOf(system, station.id);
+		if (station.meridian) {
+			const vel = bodyVelocity(system, station.id, gameTime);
+			for (const { offset, radiusKm } of MERIDIAN_AVOIDANCE[station.meridian]) {
+				const centre = add(pos, offset);
+				if (inScan(centre, radiusKm))
+					solids.push({ id: station.id, pos: centre, vel, radiusKm });
+			}
+			continue;
+		}
 		const radiusKm = proxyReachKm(stationSolid(station));
 		if (!inScan(pos, radiusKm)) continue;
 		solids.push({

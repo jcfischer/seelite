@@ -139,10 +139,11 @@ describe("both new fields draw once per station, from their own tags", () => {
 			const rand = stream(record.seed, DOMAIN.STATION_SPIN);
 			for (const station of contents.stations) {
 				const draw = rand();
-				const expected = STATION_GEOMETRY[station.type].spins
-					? SPIN_RPM_RANGE.minRpm +
-						draw * (SPIN_RPM_RANGE.maxRpm - SPIN_RPM_RANGE.minRpm)
-					: 0;
+				const expected =
+					!station.meridian && STATION_GEOMETRY[station.type].spins
+						? SPIN_RPM_RANGE.minRpm +
+							draw * (SPIN_RPM_RANGE.maxRpm - SPIN_RPM_RANGE.minRpm)
+						: 0;
 				expect(station.spinRpm).toBe(expected);
 			}
 			if (contents.stations.some((s) => s.type === "refinery"))
@@ -186,6 +187,10 @@ describe("the spin range (docking.md §4)", () => {
 			for (const station of contents.stations) {
 				// Node #491's outpost does not spin either; read off the geometry
 				// rather than off a type, so it cannot be counted as Coriolis.
+				if (station.meridian) {
+					expect(station.spinRpm).toBe(0);
+					continue;
+				}
 				if (!STATION_GEOMETRY[station.type].spins) {
 					// Exactly zero, not "small": the pad does not rotate at all, and a
 					// tiny non-zero value would read as a drift rather than as a rule.
@@ -220,7 +225,8 @@ describe("the spin range (docking.md §4)", () => {
 			if (spins.length >= SAMPLE) break;
 			forEachSystem(world, ALL_GALAXIES, (_record, contents) => {
 				for (const station of contents.stations)
-					if (STATION_GEOMETRY[station.type].spins) spins.push(station.spinRpm);
+					if (!station.meridian && STATION_GEOMETRY[station.type].spins)
+						spins.push(station.spinRpm);
 			});
 		}
 		expect(spins.length).toBeGreaterThanOrEqual(SAMPLE);
@@ -384,7 +390,9 @@ describe("the generated fields are stable", () => {
 		// is the evidence its draws landed on its own stream. The count of what
 		// was set aside is pinned too, so the filter cannot hide a station of
 		// another type.
-		const all = stationFieldRows(baseline.worldSeed, baseline.galaxies);
+		const all = stationFieldRows(baseline.worldSeed, baseline.galaxies).filter(
+			(row) => !row.includes("station-meridian-"),
+		);
 		const now = all.filter(notOutpostRow);
 		expect(all.length - now.length).toBe(
 			outpostSystems(baseline.worldSeed, baseline.galaxies),

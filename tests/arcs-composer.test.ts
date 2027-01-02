@@ -19,33 +19,38 @@ import { canPostJobs } from "../src/jobs";
 import { marketStationOf, stationCommodities } from "../src/market";
 import { bountyTargetOf } from "../src/pirate-relay";
 import { type Station, generateContents } from "../src/system";
+import { makeSystem } from "../src/sim";
 import { newWorld } from "../src/world-state";
 
 const BASE = 0x5ee11e;
 const JUMP = HULL_SPECS[PLAYER_BASELINE_HULL].tankLy;
 const HOLD = HULL_SPECS[PLAYER_BASELINE_HULL].holdT;
 
-const sweepWorld = (seed: number, deficits: DeficitMap = {}): ArcWorld => {
+const sweepWorld = (
+	seed: number,
+	deficits: DeficitMap = {},
+	contentsOf = generateContents,
+): ArcWorld => {
 	const galaxy = generateGalaxy(seed, 0);
 	const env = newWorld(seed).galaxies[0];
 	return {
 		galaxyIndex: 0,
 		systems: galaxy.systems,
-		contentsOf: generateContents,
+		contentsOf,
 		deficits,
 		gameTimeMin: 0,
 		maxJump: JUMP,
 		holdT: HOLD,
 		bountyTargetOf: (record) =>
-			bountyTargetOf(record, generateContents(record), env, 0),
+			bountyTargetOf(record, contentsOf(record), env, 0),
 	};
 };
 
-const seededWorld = (seed: number) => {
+const seededWorld = (seed: number, contentsOf = generateContents) => {
 	const record = generateGalaxy(seed, 0).systems[
 		(seed - BASE) % generateGalaxy(seed, 0).systems.length
 	];
-	const station = generateContents(record).stations.find(canPostJobs)!;
+	const station = contentsOf(record).stations.find(canPostJobs)!;
 	const key = carrierKey(record.index, station.localCarrierId);
 	const deficits = recordTrade({}, key, {
 		goodName: "Food",
@@ -53,7 +58,12 @@ const seededWorld = (seed: number) => {
 		gameTimeMin: 0,
 		holdT: 20,
 	});
-	return { record, station, key, world: sweepWorld(seed, deficits) };
+	return {
+		record,
+		station,
+		key,
+		world: sweepWorld(seed, deficits, contentsOf),
+	};
 };
 
 const stepText = (step: {
@@ -79,15 +89,18 @@ const nextText = (arc: Arc, world: ArcWorld): string => {
 /** One seeded world's whole life: the opening, every step, the outcome, and
  *  what `nextStep` says at each point against the *unstocked* world (the
  *  drift arm). Regenerate the expectation by running the same walk. */
-export const playLine = (seed: number): string => {
-	const { record, station, world } = seededWorld(seed);
+export const playLine = (
+	seed: number,
+	contentsOf = generateContents,
+): string => {
+	const { record, station, world } = seededWorld(seed, contentsOf);
 	const opening = openArc(world, record, station);
 	if (!opening.ok) return `${seed}|refused|${opening.reason}`;
 	let arc = opening.arc;
 	const steps: string[] = [];
 	const drift: string[] = [];
 	for (let guard = 0; guard < 8; guard++) {
-		drift.push(nextText(arc, sweepWorld(seed)));
+		drift.push(nextText(arc, sweepWorld(seed, {}, contentsOf)));
 		const next = nextStep(arc, world);
 		if (next.kind !== "step") {
 			steps.push(
@@ -140,13 +153,20 @@ const GOLDEN = [
 	"6218184|opened|raiders-on-route|Who is sending raiders down the cruise lanes out of EREN?|170:station-trade|MAESRE|bounty|750|request-v1/0/134/station-trade/bounty-1,request-v1/0/36/station-trade/bounty-1,request-v1/0/125/station-trade/courier-1,request-v1/0/170/station-trade/bounty-1|step|request-v1/0/134/station-trade/bounty-1|bounty|134:station-trade|134:station-trade|400|3.1454|false;step|request-v1/0/36/station-trade/bounty-1|bounty|36:station-trade|36:station-trade|400|5.4684|false;step|request-v1/0/125/station-trade/courier-1|courier|125:station-trade|191:station-shipyard|291|11.9765|false;step|request-v1/0/170/station-trade/bounty-1|bounty|170:station-trade|170:station-trade|400|5.4987|false;answer|750|Answered: Who is sending raiders down the cruise lanes out of EREN?|bounty+courier|5|26.0890|drift:step|request-v1/0/134/station-trade/bounty-1|bounty|134:station-trade|134:station-trade|400|3.1454|false;step|request-v1/0/36/station-trade/bounty-1|bounty|36:station-trade|36:station-trade|400|5.4684|false;step|request-v1/0/125/station-trade/courier-1|courier|125:station-trade|191:station-shipyard|291|11.9765|false;step|request-v1/0/170/station-trade/bounty-1|bounty|170:station-trade|170:station-trade|400|5.4987|false;answer|750|Answered: Who is sending raiders down the cruise lanes out of EREN?",
 	"6218209|opened|raiders-on-route|Who is sending raiders down the cruise lanes out of RIANLE?|195:station-trade|QUERSOUS|bounty|700|request-v1/0/24/station-trade/bounty-1,request-v1/0/167/station-trade/courier-1,request-v1/0/61/station-trade/bounty-1,request-v1/0/195/station-trade/bounty-1|step|request-v1/0/24/station-trade/bounty-1|bounty|24:station-trade|24:station-trade|400|6.4199|false;step|request-v1/0/167/station-trade/courier-1|courier|167:station-trade|167:station-refinery|197|4.2002|false;step|request-v1/0/61/station-trade/bounty-1|bounty|61:station-trade|61:station-trade|400|6.7917|false;step|request-v1/0/195/station-trade/bounty-1|bounty|195:station-trade|195:station-trade|400|3.0617|false;answer|700|Answered: Who is sending raiders down the cruise lanes out of RIANLE?|bounty+courier|4|20.4735|drift:step|request-v1/0/24/station-trade/bounty-1|bounty|24:station-trade|24:station-trade|400|6.4199|false;step|request-v1/0/167/station-trade/courier-1|courier|167:station-trade|167:station-refinery|197|4.2002|false;step|request-v1/0/61/station-trade/bounty-1|bounty|61:station-trade|61:station-trade|400|6.7917|false;step|request-v1/0/195/station-trade/bounty-1|bounty|195:station-trade|195:station-trade|400|3.0617|false;answer|700|Answered: Who is sending raiders down the cruise lanes out of RIANLE?",
 	"6218078|refused|no route of 3-6 steps answers unexplained-shortage; no route of 3-6 steps answers raiders-on-route",
-	"6218086|refused|no route of 3-6 steps answers unexplained-shortage; no route of 3-6 steps answers raiders-on-route",
+	"6218086|opened|unexplained-shortage|Why is RAERQU short of Food?|72:station-trade|RAERQU|procurement|530|request-v1/0/127/station-trade/courier-1,request-v1/0/241/station-trade/bounty-1,request-v1/0/241/station-refinery/courier-1,request-v1/0/72/station-trade/procurement-1|step|request-v1/0/127/station-trade/courier-1|courier|127:station-trade|128:station-trade|266|10.6659|false;step|request-v1/0/241/station-trade/bounty-1|bounty|241:station-trade|241:station-trade|400|5.1108|false;step|request-v1/0/241/station-refinery/courier-1|courier|241:station-refinery|127:station-trade|301|5.7797|false;step|request-v1/0/72/station-trade/procurement-1|procurement|72:station-trade|72:station-trade|95|6.8602|false;answer|530|Answered: Why is RAERQU short of Food?|bounty+courier+procurement|4|28.4165|drift:none|no route reaches the answer from here;none|no route reaches the answer from here;none|no route reaches the answer from here;none|no route reaches the answer from here;answer|530|Answered: Why is RAERQU short of Food?",
 	"6218101|refused|no route of 3-6 steps answers unexplained-shortage; no route of 3-6 steps answers raiders-on-route",
 ];
 
 describe("the pinned sweep", () => {
+	test("the pre-Meridian courier network still refuses the Raerqu route", () => {
+		expect(
+			playLine(6218086, (record) => makeSystem(record, 0, 11).contents),
+		).toBe(
+			"6218086|refused|no route of 3-6 steps answers unexplained-shortage; no route of 3-6 steps answers raiders-on-route",
+		);
+	});
 	test("every seeded world plays out exactly as measured", () => {
-		expect(SWEPT_SEEDS.map(playLine)).toEqual(GOLDEN);
+		expect(SWEPT_SEEDS.map((seed) => playLine(seed))).toEqual(GOLDEN);
 	});
 });
 

@@ -47,7 +47,7 @@ test("legacy nested and outer hashes are checked before the explicit timing migr
 	const loaded = parseSave(raw);
 	expect(SAVE_SCHEMA_VERSION).toBe(26);
 	expect(loaded.world.worldSchemaVersion).toBe(5);
-	expect(loaded.world.worldGeneratorVersion).toBe(11);
+	expect(loaded.world.worldGeneratorVersion).toBe(12);
 	expect(
 		loaded.world.galaxies.every(
 			(g) =>
@@ -204,4 +204,15 @@ test("an immutable actual a107a16 save preserves its ordinary state through migr
 		),
 	).toBe(true);
 	expect(parseSave(serializeSave(loaded))).toEqual(loaded);
+});
+
+test("generator 11 saves in a Meridian system retain their existing world when loaded", () => {
+	for (const seed of [5, 3]) {
+		const world = advanceTo(newWorld(seed), 6000);
+		const snapshot = serializeWorld(world) as Record<string, unknown>;
+		const previous = hash({ ...snapshot, worldGeneratorVersion: 11 });
+		const loaded = parseWorld(previous);
+		expect(serializeWorld(loaded)).toEqual(snapshot);
+		expect(parseWorld(serializeWorld(loaded))).toEqual(loaded);
+	}
 });

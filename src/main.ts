@@ -139,6 +139,7 @@ import {
 	REFINERY_MODELS,
 	SHIPYARD_MODELS,
 } from "./model-catalog";
+import { MERIDIAN_CENTER_Z, MERIDIAN_OFFSET_KM } from "./meridian";
 import { ModelQueue } from "./model-queue";
 import { generateNebulae, nebulaView } from "./nebula";
 import {
@@ -4683,6 +4684,7 @@ class Game {
 				postcard.galaxy,
 				postcard.system,
 				postcard.timeS,
+				postcard.generator,
 			);
 			this.commerceWorld = newPersistentWorld(postcard.seed);
 			const [x, y, z] = postcard.pos;
@@ -6007,6 +6009,7 @@ class Game {
 	}
 
 	private buildBodies() {
+		const meridianPaint = {};
 		// One unit sphere, shared by every body, sized per body with `mesh.scale`.
 		//
 		// Not a memory saving — it is what makes the handoff a scale assignment
@@ -6046,7 +6049,7 @@ class Game {
 				// berth with no pad under it. **And its own form** (node #717): the // glossary-ignore: pad
 				// system picked it from the role's pool, and the sim's proxy reads the
 				// same field, so what is drawn is what is solid.
-				const built = buildStationMesh(station, body.color);
+				const built = buildStationMesh(station, body.color, meridianPaint);
 				mesh = built.root;
 				// **E10's other half.** `station-mesh.ts` built the shields as
 				// geometry and supplied no pixels, because that module is
@@ -7785,7 +7788,8 @@ class Game {
 			if (this.world.system !== system) return;
 			if (body.kind !== "station") continue;
 			const station = stationOf(system, body.id);
-			if (station.type !== type || station.formId !== form) continue;
+			if (station.meridian || station.type !== type || station.formId !== form)
+				continue;
 			const previous = this.stationVisuals.get(body.id);
 			// Built after the install (a home station, a later jump): already
 			// the authored model.
@@ -18971,7 +18975,15 @@ class Game {
 			// drawn at the new scale in the old place, for one frame, in front of
 			// the player.
 			const was = this.layers.get(body.id);
-			const distanceKm = Math.hypot(dx, dy, dz);
+			const centreKm = Math.hypot(dx, dy, dz);
+			const meridian = this.stationVisuals.get(body.id)?.meridian;
+			const distanceKm = meridian
+				? Math.hypot(
+						dx - meridian.side * MERIDIAN_OFFSET_KM,
+						dy,
+						dz + MERIDIAN_CENTER_Z,
+					)
+				: centreKm;
 			const massive = isMassive(body.kind);
 			const ring = body.appearance?.hasRings
 				? this.fieldPlans.find((plan) => plan.ring && plan.hostId === body.id)
@@ -19136,7 +19148,7 @@ class Game {
 				updateStationVisuals(
 					station,
 					this.world.gameTime,
-					distanceKm,
+					centreKm,
 					this.settings.value.quality,
 				);
 				// Through the handle's own accessor, not a second copy of the same
@@ -19169,7 +19181,10 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
-				if (distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)) {
+				if (
+					!station.meridian &&
+					distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)
+				) {
 					nearestStation = {
 						body,
 						station,
@@ -24167,6 +24182,7 @@ if (postcard) {
 		postcard.recipe.galaxy,
 		postcard.recipe.system,
 		postcard.recipe.timeS,
+		postcard.recipe.generator,
 	);
 	const contentsFor = (index: number) =>
 		generateContents(frameWorld.galaxy.systems.find((r) => r.index === index)!);

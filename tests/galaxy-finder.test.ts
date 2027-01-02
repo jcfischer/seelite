@@ -1164,20 +1164,13 @@ describe("§9.4 facilities knowledge", () => {
 		);
 	});
 
-	/**
-	 * **The invariant `facilitiesOf` argues from, pinned rather than asserted.**
-	 * Its comment says a system has at most one station per role, so §5.2.1's
-	 * "never collapses mixed carrier conditions" has no case to answer — and
-	 * `present.set` silently keeps the last station, so a second refinery would
-	 * collapse exactly what the spec forbids collapsing. Nothing in the diff
-	 * checked it. Swept over every system of every galaxy, because it is a
-	 * property of the generator.
-	 */
-	test("no generated system carries two stations of one role", () => {
+	test("only Meridian adds duplicate trade facilities", () => {
 		let systems = 0;
 		for (let g = 0; g < GALAXY_COUNT; g++)
 			for (const system of generateGalaxy(WORLD_SEED, g).systems) {
-				const roles = generateContents(system).stations.map((s) => s.type);
+				const roles = generateContents(system).stations.map((s) =>
+					s.meridian && s.type === "trade" ? s.id : s.type,
+				);
 				expect(new Set(roles).size).toBe(roles.length);
 				systems++;
 			}

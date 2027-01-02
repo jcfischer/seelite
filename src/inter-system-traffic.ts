@@ -13,11 +13,12 @@ import { HULL_SPECS, type HullId } from "./hull";
 import { JUMP_CHARGE_S } from "./hyperspace";
 import { fnv1a } from "./rng";
 import { stationPose, makeSystem } from "./sim";
-import { STATION_GEOMETRY, STATION_LAWFUL } from "./station";
+import { STATION_GEOMETRY } from "./station";
 import { stationInterior, fittingTrafficBerths } from "./station-interior";
 import {
 	stationTrafficRoster,
 	TRAFFIC_HULL_POOLS,
+	acceptsNpcTraffic,
 	TRAFFIC_MIN_DOCKED_S,
 	TRAFFIC_STATION_EXCLUSION_KM,
 	TRAFFIC_STATION_RELEASE_MARGIN_KM,
@@ -234,8 +235,7 @@ export function buildHaulerPlans(
 						)) {
 							// A hauler keeps to its home's side of #490's line, as a local
 							// leg does in `station-route.ts` (node #491).
-							if (STATION_LAWFUL[dest.type] !== STATION_LAWFUL[s.type])
-								continue;
+							if (!acceptsNpcTraffic(s, dest)) continue;
 							const bounds = boundsIfFits(r, away, dest, base.hullId);
 							if (
 								bounds &&

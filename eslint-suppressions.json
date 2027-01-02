@@ -4426,7 +4426,7 @@
   },
   "tests/galaxy-finder.test.ts": {
     "seelite/no-comments": {
-      "count": 94
+      "count": 93
     }
   },
   "tests/galaxy-frame.test.ts": {
