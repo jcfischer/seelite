@@ -2,6 +2,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { cpus, loadavg } from "node:os";
 import { createServer } from "vite";
+import { summary, summarizeBlock } from "./lib/refinery-frame-summary.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
 	NAV_FRAME_BUDGET_MS,
@@ -24,17 +25,219 @@ const pairs = 6;
 const port = 5286;
 const origin = "http://127.0.0.1:" + port;
 
-function summary(samples) {
-	if (!samples.length || samples.some((x) => !Number.isFinite(x) || x < 0))
-		throw Error("invalid timing samples");
-	const sorted = samples.toSorted((a, b) => a - b);
+async function prepareScene({ fixture, scene }) {
+	const { parseWorld } = await import("/src/world-state.ts");
+	const { advanceSystem } = await import("/src/sim.ts");
+	const { LIVE_INDUSTRY } = await import("/src/load-freight.ts");
+	const g = window.__seelite;
+	if (
+		g.world.seed !== fixture.seed ||
+		g.world.system.record.index !== fixture.system
+	)
+		throw Error("wrong industry frame system");
+	g.settings.set("quality", "high");
+	g.settings.set("antialias", 0);
+	g.industryPolicy = LIVE_INDUSTRY;
+	g.commerceWorld = parseWorld(fixture.expected);
+	g.world.gameTime = fixture.target;
+	advanceSystem(g.world.system, fixture.target);
+	g.clearTrafficPresentation();
+	g.trafficSystemIndex = -1;
+	g.updateTrafficAuthority();
+	if (scene === "docked" && !g.restoreDockedAt(fixture.station))
+		throw Error("could not dock for trade sample");
+	let framing;
+	if (scene === "flight") {
+		const station = g.world.system.byId.get("station-refinery");
+		const snap = g.dockingSnapshot(station.id);
+		g.clockHeld = true;
+		try {
+			framing = await window.__viewAlongAxis(
+				station.id,
+				snap.planeKm + station.radiusKm * 8,
+				{ comoving: true },
+			);
+		} finally {
+			g.clockHeld = false;
+		}
+	}
+	const pose = {
+		pos: { ...g.world.ship.pos },
+		vel: { ...g.world.ship.vel },
+		orientation: g.orientation.toArray(),
+	};
+	g.stationConsoleTab = "Market";
+	g.setHeadLook("forward");
+	const stamps = [];
+	for (let i = 0; i < 120; i++)
+		stamps.push(await new Promise((resolve) => requestAnimationFrame(resolve)));
+	if (
+		scene === "docked" &&
+		(!g.dockedStationContext() || !g.stationConsoleState()?.market?.length)
+	)
+		throw Error("no live docked quote before sample");
 	return {
-		count: samples.length,
-		p50Ms: sorted[Math.ceil(sorted.length * 0.5) - 1],
-		p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1],
-		maxMs: sorted.at(-1),
-		overReference: samples.filter((x) => x > NAV_FRAME_BUDGET_MS).length,
-		overLate: samples.filter((x) => x > LATE_FRAME_MS).length,
+		pose,
+		framing,
+		warmIntervals: stamps.slice(1).map((at, i) => at - stamps[i]),
+	};
+}
+
+async function sampleReplay({
+	frames,
+	refineries,
+	replay,
+	fixture,
+	scene,
+	pose,
+}) {
+	const { advanceSystem, markShipPlaced } = await import("/src/sim.ts");
+	const { parseWorld, advanceWorldSteps, serializeWorld } = await import(
+		"/src/world-state.ts"
+	);
+	const g = window.__seelite;
+	const start = parseWorld(fixture.start),
+		expected = parseWorld(fixture.expected);
+	const target = fixture.target;
+	const expectedBytes = JSON.stringify(serializeWorld(expected));
+	const tick = () =>
+		new Promise((resolve) =>
+			requestAnimationFrame((stamp) =>
+				resolve({ stamp, at: performance.now() }),
+			),
+		);
+	const advance = g.advanceShipmentClock.bind(g),
+		traffic = g.updateTrafficAuthority.bind(g);
+	const prototype = Object.getPrototypeOf(advanceWorldSteps(start, target)),
+		next = prototype.next;
+	const steps = [],
+		calls = [],
+		intervals = [],
+		callbackIntervals = [],
+		frameCalls = [];
+	let settled, resumedMs, tradingReadyMs, authorityReadyMs, readyFrame;
+	const failures = [];
+	let stepCount = 0,
+		callOffset = 0;
+	let previous = await tick();
+	const began = previous.at,
+		drawn = g.frames;
+	prototype.next = function (...args) {
+		const before = performance.now();
+		const value = next.apply(this, args);
+		steps.push({ ms: performance.now() - before, done: !!value.done });
+		stepCount++;
+		return value;
+	};
+	g.advanceShipmentClock = (...args) => {
+		const complete = advance(...args);
+		if (complete && !settled) settled = g.commerceWorld;
+		return complete;
+	};
+	g.updateTrafficAuthority = () => {
+		const before = performance.now(),
+			count = stepCount;
+		const ready = traffic();
+		calls.push({
+			ms: performance.now() - before,
+			steps: stepCount - count,
+			ready,
+			frame: g.frames,
+		});
+		return ready;
+	};
+	g.commerceWorld = replay ? start : expected;
+	g.world.gameTime = target;
+	advanceSystem(g.world.system, target);
+	if (scene === "flight") {
+		g.world.ship.pos = { ...pose.pos };
+		g.world.ship.vel = { ...pose.vel };
+		g.orientation.fromArray(pose.orientation);
+		markShipPlaced(g.world);
+	}
+	try {
+		for (let i = 0; i < frames; i++) {
+			const now = await tick();
+			intervals.push(now.stamp - previous.stamp);
+			callbackIntervals.push(now.at - previous.at);
+			frameCalls.push(calls.slice(callOffset));
+			callOffset = calls.length;
+			previous = now;
+			if (g.freightPending()) {
+				if (g.world.gameTime !== target || g.dockedStationContext() !== null)
+					throw Error("stale quote or moving replay target");
+			} else if (settled && authorityReadyMs === undefined) {
+				const context = g.dockedStationContext();
+				if (
+					scene === "docked" &&
+					(!context || !g.stationConsoleState()?.market?.length)
+				)
+					throw Error("no quote after replay");
+				authorityReadyMs = performance.now() - began;
+				if (scene === "docked") tradingReadyMs = authorityReadyMs;
+				readyFrame = i;
+			}
+			if (g.world.gameTime > target && resumedMs === undefined)
+				resumedMs = now.at - began;
+		}
+	} catch (error) {
+		failures.push(String(error));
+	} finally {
+		delete prototype.next;
+		g.advanceShipmentClock = advance;
+		g.updateTrafficAuthority = traffic;
+	}
+	if (
+		!settled ||
+		resumedMs === undefined ||
+		authorityReadyMs === undefined ||
+		(scene === "flight" && g.frames - drawn < frames) ||
+		calls.length < frames
+	)
+		failures.push("replay did not complete and resume in sample window");
+	if (settled && JSON.stringify(serializeWorld(settled)) !== expectedBytes)
+		failures.push("refinery replay diverged");
+	if (replay && steps.filter((s) => !s.done).length !== refineries * 30 * 48)
+		failures.push("missing replay work");
+	if (g.dead || (scene === "flight" && g.dock.stationId !== null))
+		failures.push("flight fixture is not alive and flying");
+	const position = g.world.ship.pos;
+	const nearest = g.world.system.bodies
+		.map((body) => ({
+			id: body.id,
+			surfaceKm:
+				Math.hypot(
+					position.x - body.pos.x,
+					position.y - body.pos.y,
+					position.z - body.pos.z,
+				) - body.radiusKm,
+		}))
+		.sort((a, b) => a.surfaceKm - b.surfaceKm)[0];
+	return {
+		seed: g.world.seed,
+		system: fixture.system,
+		target,
+		days: 30,
+		intervals,
+		callbackIntervals,
+		frameCalls,
+		calls,
+		steps,
+		tradingReadyMs,
+		authorityReadyMs,
+		resumedMs,
+		readyFrame,
+		equivalent:
+			!!settled && JSON.stringify(serializeWorld(settled)) === expectedBytes,
+		failures,
+		drawn: g.frames - drawn,
+		alive: !g.dead,
+		view: g.view,
+		nearest,
+		lastPassDrawCalls: g.renderer.info.render.calls,
+		renderScale: g.settings.value.renderScale,
+		crossOriginIsolated: globalThis.crossOriginIsolated,
+		dock: g.dock.stationId,
 	};
 }
 
@@ -70,68 +273,7 @@ async function block(
 		undefined,
 		{ timeout: 180000 },
 	);
-	const prepared = await page.evaluate(
-		async ({ fixture, scene }) => {
-			const { parseWorld } = await import("/src/world-state.ts");
-			const { advanceSystem } = await import("/src/sim.ts");
-			const { LIVE_INDUSTRY } = await import("/src/load-freight.ts");
-			const g = window.__seelite;
-			if (
-				g.world.seed !== fixture.seed ||
-				g.world.system.record.index !== fixture.system
-			)
-				throw Error("wrong industry frame system");
-			g.settings.set("quality", "high");
-			g.settings.set("antialias", 0);
-			g.industryPolicy = LIVE_INDUSTRY;
-			g.commerceWorld = parseWorld(fixture.expected);
-			g.world.gameTime = fixture.target;
-			advanceSystem(g.world.system, fixture.target);
-			g.clearTrafficPresentation();
-			g.trafficSystemIndex = -1;
-			g.updateTrafficAuthority();
-			if (scene === "docked" && !g.restoreDockedAt(fixture.station))
-				throw Error("could not dock for trade sample");
-			let framing;
-			if (scene === "flight") {
-				const station = g.world.system.byId.get("station-refinery");
-				const snap = g.dockingSnapshot(station.id);
-				g.clockHeld = true;
-				try {
-					framing = await window.__viewAlongAxis(
-						station.id,
-						snap.planeKm + station.radiusKm * 8,
-						{ comoving: true },
-					);
-				} finally {
-					g.clockHeld = false;
-				}
-			}
-			const pose = {
-				pos: { ...g.world.ship.pos },
-				vel: { ...g.world.ship.vel },
-				orientation: g.orientation.toArray(),
-			};
-			g.stationConsoleTab = "Market";
-			g.setHeadLook("forward");
-			const stamps = [];
-			for (let i = 0; i < 120; i++)
-				stamps.push(
-					await new Promise((resolve) => requestAnimationFrame(resolve)),
-				);
-			if (
-				scene === "docked" &&
-				(!g.dockedStationContext() || !g.stationConsoleState()?.market?.length)
-			)
-				throw Error("no live docked quote before sample");
-			return {
-				pose,
-				framing,
-				warmIntervals: stamps.slice(1).map((at, i) => at - stamps[i]),
-			};
-		},
-		{ fixture, scene },
-	);
+	const prepared = await page.evaluate(prepareScene, { fixture, scene });
 	if (
 		scene === "flight" &&
 		(Math.abs(prepared.framing.actualKm / prepared.framing.askedKm - 1) >
@@ -146,166 +288,14 @@ async function block(
 		await profiler.send("Profiler.enable");
 		await profiler.send("Profiler.start");
 	}
-	const result = await page.evaluate(
-		async ({ frames, refineries, replay, fixture, scene, pose }) => {
-			const { advanceSystem, markShipPlaced } = await import("/src/sim.ts");
-			const { parseWorld, advanceWorldSteps, serializeWorld } = await import(
-				"/src/world-state.ts"
-			);
-			const g = window.__seelite;
-			const start = parseWorld(fixture.start),
-				expected = parseWorld(fixture.expected);
-			const target = fixture.target;
-			const expectedBytes = JSON.stringify(serializeWorld(expected));
-			const tick = () =>
-				new Promise((resolve) =>
-					requestAnimationFrame((stamp) =>
-						resolve({ stamp, at: performance.now() }),
-					),
-				);
-			const advance = g.advanceShipmentClock.bind(g),
-				traffic = g.updateTrafficAuthority.bind(g);
-			const prototype = Object.getPrototypeOf(advanceWorldSteps(start, target)),
-				next = prototype.next;
-			const steps = [],
-				calls = [],
-				intervals = [],
-				callbackIntervals = [],
-				frameCalls = [];
-			let settled, resumedMs, tradingReadyMs, authorityReadyMs, readyFrame;
-			const failures = [];
-			let stepCount = 0,
-				callOffset = 0;
-			let previous = await tick();
-			const began = previous.at,
-				drawn = g.frames;
-			prototype.next = function (...args) {
-				const before = performance.now();
-				const value = next.apply(this, args);
-				steps.push({ ms: performance.now() - before, done: !!value.done });
-				stepCount++;
-				return value;
-			};
-			g.advanceShipmentClock = (...args) => {
-				const complete = advance(...args);
-				if (complete && !settled) settled = g.commerceWorld;
-				return complete;
-			};
-			g.updateTrafficAuthority = () => {
-				const before = performance.now(),
-					count = stepCount;
-				const ready = traffic();
-				calls.push({
-					ms: performance.now() - before,
-					steps: stepCount - count,
-					ready,
-					frame: g.frames,
-				});
-				return ready;
-			};
-			g.commerceWorld = replay ? start : expected;
-			g.world.gameTime = target;
-			advanceSystem(g.world.system, target);
-			if (scene === "flight") {
-				g.world.ship.pos = { ...pose.pos };
-				g.world.ship.vel = { ...pose.vel };
-				g.orientation.fromArray(pose.orientation);
-				markShipPlaced(g.world);
-			}
-			try {
-				for (let i = 0; i < frames; i++) {
-					const now = await tick();
-					intervals.push(now.stamp - previous.stamp);
-					callbackIntervals.push(now.at - previous.at);
-					frameCalls.push(calls.slice(callOffset));
-					callOffset = calls.length;
-					previous = now;
-					if (g.freightPending()) {
-						if (
-							g.world.gameTime !== target ||
-							g.dockedStationContext() !== null
-						)
-							throw Error("stale quote or moving replay target");
-					} else if (settled && authorityReadyMs === undefined) {
-						const context = g.dockedStationContext();
-						if (
-							scene === "docked" &&
-							(!context || !g.stationConsoleState()?.market?.length)
-						)
-							throw Error("no quote after replay");
-						authorityReadyMs = performance.now() - began;
-						if (scene === "docked") tradingReadyMs = authorityReadyMs;
-						readyFrame = i;
-					}
-					if (g.world.gameTime > target && resumedMs === undefined)
-						resumedMs = now.at - began;
-				}
-			} catch (error) {
-				failures.push(String(error));
-			} finally {
-				delete prototype.next;
-				g.advanceShipmentClock = advance;
-				g.updateTrafficAuthority = traffic;
-			}
-			if (
-				!settled ||
-				resumedMs === undefined ||
-				authorityReadyMs === undefined ||
-				(scene === "flight" && g.frames - drawn < frames) ||
-				calls.length < frames
-			)
-				failures.push("replay did not complete and resume in sample window");
-			if (settled && JSON.stringify(serializeWorld(settled)) !== expectedBytes)
-				failures.push("refinery replay diverged");
-			if (
-				replay &&
-				steps.filter((s) => !s.done).length !== refineries * 30 * 48
-			)
-				failures.push("missing replay work");
-			if (g.dead || (scene === "flight" && g.dock.stationId !== null))
-				failures.push("flight fixture is not alive and flying");
-			const position = g.world.ship.pos;
-			const nearest = g.world.system.bodies
-				.map((body) => ({
-					id: body.id,
-					surfaceKm:
-						Math.hypot(
-							position.x - body.pos.x,
-							position.y - body.pos.y,
-							position.z - body.pos.z,
-						) - body.radiusKm,
-				}))
-				.sort((a, b) => a.surfaceKm - b.surfaceKm)[0];
-			return {
-				seed: g.world.seed,
-				system: fixture.system,
-				target,
-				days: 30,
-				intervals,
-				callbackIntervals,
-				frameCalls,
-				calls,
-				steps,
-				tradingReadyMs,
-				authorityReadyMs,
-				resumedMs,
-				readyFrame,
-				equivalent:
-					!!settled &&
-					JSON.stringify(serializeWorld(settled)) === expectedBytes,
-				failures,
-				drawn: g.frames - drawn,
-				alive: !g.dead,
-				view: g.view,
-				nearest,
-				lastPassDrawCalls: g.renderer.info.render.calls,
-				renderScale: g.settings.value.renderScale,
-				crossOriginIsolated: globalThis.crossOriginIsolated,
-				dock: g.dock.stationId,
-			};
-		},
-		{ frames, refineries, replay, fixture, scene, pose: prepared.pose },
-	);
+	const result = await page.evaluate(sampleReplay, {
+		frames,
+		refineries,
+		replay,
+		fixture,
+		scene,
+		pose: prepared.pose,
+	});
 	const loadAfter = loadavg();
 	if (profiler) {
 		const { profile: cpuProfile } = await profiler.send("Profiler.stop");
@@ -318,7 +308,6 @@ async function block(
 		result.failures.push("invalid frame block " + errors.join(", "));
 	if (result.readyFrame + 1 >= frames)
 		result.failures.push("missing final replay interval");
-	const production = result.steps.filter((s) => !s.done);
 	return {
 		pair,
 		scene,
@@ -329,42 +318,21 @@ async function block(
 		loadAfter,
 		errors: errors.length,
 		shaderFailures: t.failures,
-		...prepared,
-		...result,
-		frame: summary(result.intervals),
-		callback: summary(result.callbackIntervals),
-		warmFrame: summary(prepared.warmIntervals),
-		work: summary(result.calls.map((s) => s.ms)),
-		step: production.length ? summary(production.map((s) => s.ms)) : null,
-		finalStep: result.steps.filter((s) => s.done),
-		overruns: result.intervals.flatMap((ms, index) =>
-			ms > NAV_FRAME_BUDGET_MS
-				? [
-						{
-							index,
-							ms,
-							calls: result.frameCalls[index - 1] ?? [],
-							setup: index === 0,
-						},
-					]
-				: [],
-		),
-		callbackOverruns: result.callbackIntervals.flatMap((ms, index) =>
-			ms > NAV_FRAME_BUDGET_MS
-				? [{ index, ms, calls: result.frameCalls[index] }]
-				: [],
-		),
+		...summarizeBlock(prepared, result),
 	};
 }
+
 const fixtures = Object.fromEntries(
 	[1, 4].map((count) => {
-		const source =
-			'import { refineryFrameWorld } from "./tests/helpers/refinery-frame-world.ts"; import { advanceTo, serializeWorld } from "./src/world-state.ts"; const {world,record,target}=refineryFrameWorld(' +
-			count +
-			'); console.log(JSON.stringify({seed:world.seed,system:record.index,station:record.index+":station-refinery",target,start:serializeWorld(world),expected:serializeWorld(advanceTo(world,target))}));';
 		return [
 			count,
-			JSON.parse(execFileSync("bun", ["-e", source], { encoding: "utf8" })),
+			JSON.parse(
+				execFileSync(
+					"bun",
+					["scripts/lib/refinery-frame-fixture.ts", String(count)],
+					{ encoding: "utf8" },
+				),
+			),
 		];
 	}),
 );

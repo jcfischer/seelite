@@ -1,7 +1,9 @@
 # Refinery catch-up frame attribution, node #1809
 
-No repeatable increase in late frames was observed against control. Keep the
-existing scheduler. All 5,760 rendered-flight intervals stayed below 25 ms; the
+On the measured Apple M5 Pro, no repeatable increase in late frames was
+observed against control. Keep the existing scheduler for this node on that
+evidence. Slower hardware is untested; this result does not establish that
+the extra replay work fits its frame budget. All 5,760 rendered-flight intervals stayed below 25 ms; the
 maximum was 18.70 ms in both arms. Docked baseline authority work still causes
 large gaps, and this node does not claim to repair that separate cost.
 
@@ -202,7 +204,8 @@ The [earlier measurement](https://github.com/jcfischer/seelite/pull/1796) report
 catch-up control. Here one-refinery callback maxima are 19.8/20.8 ms and
 four-refinery maxima 20.8/19.8 ms (control/replay). Similar peaks occur without
 replay, and the native cadence maximum is 18.7 ms in every flight arm. This is
-a corrected attribution, not a speedup claim against the old harness.
+a corrected attribution on this host, not a speedup claim against the old
+harness or evidence for slower hardware.
 
 ### Completion and before/after stability
 
@@ -243,7 +246,7 @@ ran 1,440 production events; live catch-up used 23 slices, 16.32 ms total CPU
 time and a 1.25 ms maximum slice, with equivalent serialized output. This is
 one headless corpus run, separate from the six-pair hardware comparison.
 
-### Exact commands and retained artifacts
+### Exact commands and local artifacts
 
 Selection on the measured head selected only boot, live-cockpit and
 production-boot; no existing probe imports the measurement script.
@@ -261,6 +264,9 @@ npm run format:check
 
 The measurement command writes renderer diagnostics before its final JSON line.
 The last line is extracted unchanged as `/tmp/node-1809-comparison.json`.
+The `/tmp` paths below identify collection-time files, not durable or public
+retention. The round-one follow-up below identifies the durable local copies
+and their publication limit.
 `/tmp/node-1809-final-blocks.jsonl` contains every valid block, all 11,520
 intervals and every strict >16.7/>25 overrun, including indices and matched
 authority calls; none is trimmed. The separate profile and diagnostic frame
@@ -291,7 +297,7 @@ switched or pushed.
 
 Claude Opus 5.6 reviewed the harness in rounds and then audited the public
 transcript excerpts, decision trail, receipt and aggregate evidence. The final
-audit supports keeping the scheduler. It also reviewed the co-moving pose,
+audit supports keeping the scheduler within the measured host and settings. It also reviewed the co-moving pose,
 pose restoration, framing and alive-state checks added after its earlier code
 review, and found no defect or bias between arms.
 
@@ -343,3 +349,30 @@ No application scheduling, save flushing, simulation rate, graphics quality or
 threshold was changed. The existing docked authority cost and uncertain split
 of the compound resumption peaks are retained in the receipt for the supervisor;
 no graph node was filed or changed by this worker.
+
+## Sage round-one follow-up
+
+The empty-authority-call failure reproduced as `invalid timing samples`. Two
+new regression cases failed before the guard: one with two captured intervals
+and one with none. Both now preserve the failed block and its failure reasons,
+with null summaries where no samples exist. A valid-block case retains the
+percentiles, all overruns, finalization and preceding-callback attribution.
+
+Scene preparation and replay sampling are named top-level callbacks. Reporting
+uses `summarizeBlock`; fixture generation is a typechecked TypeScript script.
+The budget tests share replay injection and facts builders. The extracted
+callback bodies have identical tokens after ignoring optional trailing commas;
+both generated fixtures are byte-for-byte equal to their prior versions. All
+derived fields match across the original 48 valid blocks. Production scheduling
+is unchanged.
+
+Original raw blocks, diagnostic/profile, comparison, peak attribution, fault
+evidence, review verdict and gates are copied outside temporary storage to
+`/Users/fischer/.soma/outputs/seelite-node-1809/review-round-1/baseline/`.
+These are durable local copies only: this commit publishes the tables and
+rerunnable harness, not those artifacts. A reader of the repository cannot
+independently inspect the raw evidence through this commit. `CLAUDE.md` excludes
+spike evidence from commits, and this worker may not publish externally; external
+artifact publication remains with the supervisor. The measured extra authority
+work could exceed slower hardware's available headroom; no slower-host result
+or universal pacing guarantee is claimed.

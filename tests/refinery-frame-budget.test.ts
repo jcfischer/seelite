@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import {
 	FreighterIncident,
+	type LossFacts,
 	REFINERY_BATCH,
 	REFINERY_SLICE_MS,
 } from "../src/freighter-incident";
@@ -11,6 +12,39 @@ import {
 } from "../src/world-state";
 import { refineryFrameWorld } from "./helpers/refinery-frame-world";
 import { gameWith } from "./lib/game-methods";
+
+function injectReplay(
+	incident: FreighterIncident,
+	world: LossFacts["world"],
+	now: number,
+	onStep: () => void,
+) {
+	const clock = advanceWorldSteps(world, now);
+	const measured = {
+		next() {
+			const result = clock.next();
+			onStep();
+			return result;
+		},
+	};
+	Object.assign(incident, { replay: { world, now, clock: measured } });
+}
+
+function replayFacts(
+	world: LossFacts["world"],
+	now: number,
+	record: LossFacts["record"],
+): LossFacts {
+	return {
+		world,
+		now,
+		record,
+		lazyFreight: true,
+		shipPos: { x: 0, y: 0, z: 0 },
+		engaged: new Set(),
+		actors: [],
+	};
+}
 
 function checkBudget(slice: { steps: number; ms: number }, costs: number[]) {
 	expect(slice.steps).toBeGreaterThan(0);
@@ -25,31 +59,17 @@ for (const refineries of [1, 4]) {
 		const saved = JSON.stringify(serializeWorld(world));
 		const expected = JSON.stringify(serializeWorld(advanceTo(world, now)));
 		const incident = new FreighterIncident({} as never, {} as never);
-		const clock = advanceWorldSteps(world, now);
 		let elapsed = 0;
 		let steps = 0;
 		let costs: number[] = [];
 		const expensive = REFINERY_SLICE_MS * 3;
 		const timer = spyOn(performance, "now").mockImplementation(() => elapsed);
-		const measured = {
-			next() {
-				const result = clock.next();
-				const cost = steps++ === 2 ? expensive : REFINERY_SLICE_MS / 4;
-				costs.push(cost);
-				elapsed += cost;
-				return result;
-			},
-		};
-		Object.assign(incident, { replay: { world, now, clock: measured } });
-		const facts = {
-			world,
-			now,
-			record,
-			lazyFreight: true,
-			shipPos: { x: 0, y: 0, z: 0 },
-			engaged: new Set<never>(),
-			actors: [],
-		};
+		injectReplay(incident, world, now, () => {
+			const cost = steps++ === 2 ? expensive : REFINERY_SLICE_MS / 4;
+			costs.push(cost);
+			elapsed += cost;
+		});
+		const facts = replayFacts(world, now, record);
 		try {
 			let frames = 0;
 			let result;
@@ -82,32 +102,16 @@ for (const refineries of [1, 4]) {
 
 test("a frozen-clock control exposes work continuing after an expensive step", () => {
 	const { world, record, target: now } = refineryFrameWorld(1);
-	const clock = advanceWorldSteps(world, now);
 	const costs: number[] = [];
-	const measured = {
-		next() {
-			const result = clock.next();
-			costs.push(
-				costs.length === 2 ? REFINERY_SLICE_MS * 3 : REFINERY_SLICE_MS / 4,
-			);
-			return result;
-		},
-	};
 	const incident = new FreighterIncident({} as never, {} as never);
-	Object.assign(incident, { replay: { world, now, clock: measured } });
+	injectReplay(incident, world, now, () => {
+		costs.push(
+			costs.length === 2 ? REFINERY_SLICE_MS * 3 : REFINERY_SLICE_MS / 4,
+		);
+	});
 	const timer = spyOn(performance, "now").mockReturnValue(0);
 	try {
-		expect(
-			incident.advance({
-				world,
-				now,
-				record,
-				lazyFreight: true,
-				shipPos: { x: 0, y: 0, z: 0 },
-				engaged: new Set(),
-				actors: [],
-			}),
-		).toBeNull();
+		expect(incident.advance(replayFacts(world, now, record))).toBeNull();
 		expect(costs).toHaveLength(REFINERY_BATCH);
 		expect(() =>
 			checkBudget(
@@ -163,18 +167,8 @@ test("an expensive live step keeps the clock and quotes suspended until replay r
 	});
 	let elapsed = 0;
 	const timer = spyOn(performance, "now").mockImplementation(() => elapsed);
-	const clock = advanceWorldSteps(world, now);
-	Object.assign(game.freighterIncident, {
-		replay: {
-			world,
-			now,
-			clock: {
-				next() {
-					elapsed += REFINERY_SLICE_MS * 3;
-					return clock.next();
-				},
-			},
-		},
+	injectReplay(game.freighterIncident, world, now, () => {
+		elapsed += REFINERY_SLICE_MS * 3;
 	});
 	try {
 		game.step(1 / 60);
