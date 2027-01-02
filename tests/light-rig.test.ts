@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import {
+	describeHullSubject,
 	FLOOR_FRACTION_OF_READING,
 	floorUnder,
 	HULL_LUMA_BAND,
@@ -11,11 +12,13 @@ import {
 	HULL_LUMA_FLOORS,
 	HULL_LUMA_MARGINS,
 	isCalibratedHullSubject,
+	paintedHullSha256,
 	SHIPPED_FLOORS,
 	SUBJECT_CHANGE_OTHER_ROWS,
 	SUBJECT_CHANGE_QUARTILE_DROP,
 } from "../scripts/lib/hull-luma.mjs";
 import { COCKPIT_EMISSIVE_INTENSITIES } from "../src/cockpit-surface";
+import { fitExterior } from "../src/hardpoint-exterior";
 import {
 	BAKE_STAR_DIR,
 	EMISSIVE_CEILING,
@@ -35,6 +38,7 @@ import {
 } from "../src/light-rig";
 import { DEFAULT_SETTINGS, settingSpec } from "../src/settings";
 import { HULL_SPECS, PLAYER_BASELINE_HULL } from "../src/hull";
+import { stockLoadout } from "../src/loadout";
 import { buildShipMesh, SHIP_EMISSIVE_INTENSITIES } from "../src/ship-mesh";
 import {
 	DEFAULT_HULL_FINISH,
@@ -241,7 +245,16 @@ describe("the painted-hull luma calibration", () => {
 		keyof typeof HULL_LUMA_MARGINS
 	>;
 
-	test("is recorded against the hull and the model the game actually ships", () => {
+	const baselineShip = () => {
+		const root = buildShipMesh(
+			PLAYER_BASELINE_HULL,
+			HULL_SPECS[PLAYER_BASELINE_HULL].variant,
+		).root;
+		fitExterior(root, PLAYER_BASELINE_HULL, stockLoadout(PLAYER_BASELINE_HULL));
+		return root;
+	};
+
+	test("is recorded against the hull, model and painted livery the game actually ships", async () => {
 		const { subject } = HULL_LUMA_CALIBRATION;
 		expect<string>(subject.hull).toBe(PLAYER_BASELINE_HULL);
 		expect(
@@ -249,11 +262,160 @@ describe("the painted-hull luma calibration", () => {
 				.update(readFileSync("src/models/courier-hull.glb"))
 				.digest("hex"),
 		).toBe(subject.modelSha256);
-		const root = buildShipMesh(
-			PLAYER_BASELINE_HULL,
-			HULL_SPECS[PLAYER_BASELINE_HULL].variant,
-		).root;
+		const root = baselineShip();
 		expect(root.userData.authored === true).toBe(subject.authored);
+		expect(await paintedHullSha256(root, THREE.ShaderLib.standard)).toBe(
+			subject.paintSha256,
+		);
+	});
+
+	const meshesOf = (root: THREE.Object3D) => {
+		const meshes: THREE.Mesh[] = [];
+		root.traverse((o) => {
+			if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+		});
+		return meshes;
+	};
+
+	const materialsOf = (mesh: THREE.Mesh) =>
+		(Array.isArray(mesh.material)
+			? mesh.material
+			: [mesh.material]) as THREE.MeshStandardMaterial[];
+
+	const remapped = (
+		root: THREE.Object3D,
+		pick: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial,
+	) => {
+		const clone = root.clone(true);
+		for (const mesh of meshesOf(clone))
+			mesh.material = Array.isArray(mesh.material)
+				? mesh.material.map((m) => pick(m as THREE.MeshStandardMaterial))
+				: pick(mesh.material as THREE.MeshStandardMaterial);
+		return clone;
+	};
+
+	const named = (root: THREE.Object3D, name: string) => {
+		const found = meshesOf(root)
+			.flatMap(materialsOf)
+			.find((m) => m.name === name);
+		expect(found, name).toBeDefined();
+		return found!;
+	};
+
+	const withMutated = (
+		root: THREE.Object3D,
+		targetName: string,
+		mutate: (copy: THREE.MeshStandardMaterial) => void,
+	) => {
+		const target = named(root, targetName);
+		const copy = target.clone();
+		copy.onBeforeCompile = target.onBeforeCompile;
+		copy.userData = {
+			...target.userData,
+			...(target.userData.liverySplices
+				? { liverySplices: { ...target.userData.liverySplices } }
+				: {}),
+		};
+		mutate(copy);
+		return remapped(root, (m) => (m === target ? copy : m));
+	};
+
+	test("hashing leaves the livery splice log as it found it", async () => {
+		const root = baselineShip();
+		const structure = named(root, "dark-structure");
+		const untouched = { ...(structure.userData.liverySplices ?? {}) };
+		await paintedHullSha256(root, THREE.ShaderLib.standard);
+		expect(structure.userData.liverySplices ?? {}).toEqual(untouched);
+	});
+
+	test.each<[string, (m: THREE.MeshStandardMaterial) => void]>([
+		["colour", (m) => m.color.setHex(0x697579)],
+		[
+			"roughness",
+			(m) => {
+				m.roughness = 0.4;
+			},
+		],
+		[
+			"metalness",
+			(m) => {
+				m.metalness = 0.35;
+			},
+		],
+		[
+			"environment intensity",
+			(m) => {
+				m.envMapIntensity = 0.5;
+			},
+		],
+		[
+			"shader splice",
+			(m) => {
+				m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+			},
+		],
+	])("a code-side %s change moves paintSha256", async (_, mutate) => {
+		const root = baselineShip();
+		const baseline = await paintedHullSha256(root, THREE.ShaderLib.standard);
+		expect(
+			await paintedHullSha256(
+				withMutated(root, "dark-structure", () => {}),
+				THREE.ShaderLib.standard,
+			),
+		).toBe(baseline);
+		const changed = await paintedHullSha256(
+			withMutated(root, "dark-structure", mutate),
+			THREE.ShaderLib.standard,
+		);
+		expect(changed).not.toBe(baseline);
+		expect(
+			isCalibratedHullSubject({
+				...HULL_LUMA_CALIBRATION.subject,
+				paintSha256: changed,
+			}),
+		).toBe(false);
+	});
+
+	test("two painted materials swapping meshes moves paintSha256", async () => {
+		const root = baselineShip();
+		const dark = named(root, "dark-structure");
+		const pale = meshesOf(root)
+			.flatMap(materialsOf)
+			.find((m) => m.name.startsWith("pale-steel"))!;
+		expect(pale).toBeDefined();
+		const other = new Map([
+			[dark, pale],
+			[pale, dark],
+		]);
+		const swapped = remapped(root, (m) => other.get(m) ?? m);
+		expect(await paintedHullSha256(swapped, THREE.ShaderLib.standard)).not.toBe(
+			await paintedHullSha256(root, THREE.ShaderLib.standard),
+		);
+	});
+
+	test("a one-element material array on ungrouped geometry moves paintSha256", async () => {
+		const geometry = new THREE.BoxGeometry();
+		geometry.clearGroups();
+		const material = new THREE.MeshStandardMaterial();
+		const mesh = new THREE.Mesh<
+			THREE.BufferGeometry,
+			THREE.Material | THREE.Material[]
+		>(geometry, material);
+		const drawn = await paintedHullSha256(mesh, THREE.ShaderLib.standard);
+		mesh.material = [material];
+		expect(await paintedHullSha256(mesh, THREE.ShaderLib.standard)).not.toBe(
+			drawn,
+		);
+	});
+
+	test("an emissive material's colour is not part of paintSha256", async () => {
+		const root = baselineShip();
+		expect(
+			await paintedHullSha256(
+				withMutated(root, "amber-lamp", (m) => m.color.setHex(0x123456)),
+				THREE.ShaderLib.standard,
+			),
+		).toBe(await paintedHullSha256(root, THREE.ShaderLib.standard));
 	});
 
 	test("no finish preset paints the authored courier, which is why the finish is not in the key", () => {
@@ -312,7 +474,11 @@ describe("the painted-hull luma calibration", () => {
 		expect(
 			isCalibratedHullSubject({ ...subject, modelSha256: "0".repeat(64) }),
 		).toBe(false);
+		expect(
+			isCalibratedHullSubject({ ...subject, paintSha256: "0".repeat(64) }),
+		).toBe(false);
 		expect(isCalibratedHullSubject(null)).toBe(false);
+		expect(describeHullSubject(subject)).toContain("paint ");
 	});
 
 	test("every floor is the module's own derivation from its reading", () => {

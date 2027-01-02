@@ -107,12 +107,37 @@
  * the finish named the subject. The authored courier carries the study's own
  * materials, and the presets reach only its two drive glows — emissive, so
  * `hull-chase`'s mask leaves them out. `tests/light-rig.test.ts` builds the
- * courier under every finish and holds every painted material equal. So
- * the subject is named by what decides the pixels: the hull, that it is the
- * authored model, and the shipped file's sha256. A re-encoded or replaced
- * model fails `tests/light-rig.test.ts` by name in the headless tier, and a page
+ * courier under every finish and holds every painted material equal. Since
+ * node #1544 (`99ce441b`), `applyHullLivery` (`src/hull-livery.ts`) paints the
+ * courier's exterior materials and `z = 8 m` turquoise service band in code
+ * without altering `src/models/courier-hull.glb`, so `modelSha256` alone no
+ * longer names the painted subject. `paintSha256` hashes the stock player
+ * hull's meshes that draw a non-emissive `MeshStandardMaterial`, each with
+ * that material's values and compiled standard-shader sources, in both `readHullSubject` and
+ * `tests/light-rig.test.ts`: a re-encoded GLB or a code-side livery change
+ * fails `tests/light-rig.test.ts` by name in the headless tier, and a page
  * drawing anything else fails the probe's subject row before either band row
  * is read.
+ *
+ * ## Node #1544: the approved courier hull livery, measured on both lanes
+ *
+ * On the 35.1 m courier (#1648) with node #1544's approved livery (`366ac069`,
+ * `probe-light-rig.mjs` framing, five samples per lane, same-build noise 0.00
+ * on every metric; 7,229 px on ANGLE Metal and 7,244 px on SwiftShader):
+ *
+ * | | ANGLE Metal (M5 Pro) | SwiftShader |
+ * | --- | --- | --- |
+ * | peak | **233.92** | 233.92 |
+ * | lower quartile | **20.91** | 21.03 |
+ * | median | **63.92** | 65.33 |
+ *
+ * Compared with node #887's lifted study paints, `dark-structure` moves
+ * `0x697579` → `0x243948` (taking the lower quartile from 34.66 to 20.91),
+ * `pale-steel-*` moves to `0xd3e1e4` with the turquoise service band (raising
+ * the median from 51.87 to 63.92), and `machined-alloy` moves `0xbdc3c9` →
+ * `0xa5c0c8` (taking the peak from 238.21 to 233.92). ANGLE Metal is the lower
+ * lane on every metric (tying on the peak) and is recorded below with the
+ * measured two-lane `laneSpread`.
  *
  * The station finish is published on the same handle and printed beside these
  * rows, and it is deliberately not part of the guard. `hull-chase` isolates the
@@ -129,30 +154,41 @@ export const HULL_LUMA_CALIBRATION = Object.freeze({
 		authored: true,
 		modelSha256:
 			"da5018a56d79e1e754a833dda7011e490ccdb1f4273cfbc09929871ee6a8a441",
+		paintSha256:
+			"bc4ed8b70ff9c9268046c35cfc8b9506a6446840810933698a74959af35647e9",
 	}),
-	ref: "node-887",
-	peak: 238.21,
-	lowerQuartile: 34.66,
-	median: 51.87,
-	laneSpread: Object.freeze({ peak: 0, lowerQuartile: 0, median: 0.92 }),
+	ref: "node-1544",
+	peak: 233.92,
+	lowerQuartile: 20.91,
+	median: 63.92,
+	laneSpread: Object.freeze({ peak: 0, lowerQuartile: 0.12, median: 1.41 }),
 });
 
 /** The subject a page reports, in words, for a probe row and its log. */
-export const describeHullSubject = (subject) =>
-	subject
-		? `${subject.hull ?? "no hull"} (${subject.authored ? "authored" : "procedural"}, model ${subject.modelSha256 ? subject.modelSha256.slice(0, 12) : "unhashed"})`
-		: "no subject reported";
+export const describeHullSubject = (subject) => {
+	if (!subject) return "no subject reported";
+	const kind = subject.authored ? "authored" : "procedural";
+	const model = subject.modelSha256
+		? subject.modelSha256.slice(0, 12)
+		: "unhashed";
+	const paint = subject.paintSha256
+		? subject.paintSha256.slice(0, 12)
+		: "unhashed";
+	return `${subject.hull ?? "no hull"} (${kind}, model ${model}, paint ${paint})`;
+};
 
 /**
- * Whether `subject` — `{ hull, authored, modelSha256 }` as the page reports it
- * — is the one the band was calibrated on. One comparison, so the probe and
- * the headless rows that exercise it cannot disagree about what a match is.
+ * Whether `subject` — `{ hull, authored, modelSha256, paintSha256 }` as the
+ * page reports it — is the one the band was calibrated on. One comparison, so
+ * the probe and the headless rows that exercise it cannot disagree about what
+ * a match is.
  */
 export const isCalibratedHullSubject = (subject) =>
 	!!subject &&
 	subject.hull === HULL_LUMA_CALIBRATION.subject.hull &&
 	subject.authored === HULL_LUMA_CALIBRATION.subject.authored &&
-	subject.modelSha256 === HULL_LUMA_CALIBRATION.subject.modelSha256;
+	subject.modelSha256 === HULL_LUMA_CALIBRATION.subject.modelSha256 &&
+	subject.paintSha256 === HULL_LUMA_CALIBRATION.subject.paintSha256;
 
 /**
  * The lower quartile immediately **before** `ab47a33`, and where the figure
@@ -334,3 +370,76 @@ export const HULL_LUMA_FLOORS = Object.freeze(
 		Object.entries(HULL_LUMA_FLOOR_OF).filter(([metric]) => metric !== "peak"),
 	),
 );
+
+function paintedHullRecords(root, standardShader) {
+	const compiled = new Map();
+	const compile = (material) => {
+		const cached = compiled.get(material);
+		if (cached) return cached;
+		const shader = {
+			vertexShader: standardShader.vertexShader,
+			fragmentShader: standardShader.fragmentShader,
+			uniforms: {},
+		};
+		const splices = material.userData?.liverySplices;
+		const saved = splices ? { ...splices } : undefined;
+		material.onBeforeCompile(shader, null);
+		if (splices && saved) {
+			for (const key of Object.keys(splices)) delete splices[key];
+			Object.assign(splices, saved);
+		}
+		compiled.set(material, shader);
+		return shader;
+	};
+	const records = [];
+	root?.traverse((object) => {
+		if (!object.isMesh) return;
+		const materials = Array.isArray(object.material)
+			? object.material
+			: [object.material];
+		materials.forEach((material, slot) => {
+			if (!material?.isMeshStandardMaterial) return;
+			const painted =
+				(material.emissive?.getHex?.() ?? 0) === 0 ||
+				(material.emissiveIntensity ?? 0) === 0;
+			if (!painted) return;
+			const shader = compile(material);
+			records.push([
+				object.name,
+				object.geometry.attributes.position?.count ?? 0,
+				object.geometry.index?.count ?? 0,
+				Array.isArray(object.material),
+				object.geometry.groups
+					.filter((group) => group.materialIndex === slot)
+					.map((group) => `${group.start}+${group.count}`)
+					.join(","),
+				material.name,
+				material.color.getHexString(),
+				Number(material.roughness).toFixed(6),
+				Number(material.metalness).toFixed(6),
+				Number(material.envMapIntensity ?? 1).toFixed(6),
+				shader.vertexShader,
+				shader.fragmentShader,
+			]);
+		});
+	});
+	return records
+		.map((record) => [JSON.stringify(record), record])
+		.sort(([a], [b]) => Number(a > b) - Number(a < b))
+		.map(([, record]) => record);
+}
+
+/**
+ * The SHA-256 digest of a hull root's painted standard materials and compiled
+ * shader sources, shared by `readHullSubject` in the browser and the headless
+ * calibration test.
+ */
+export async function paintedHullSha256(root, standardShader) {
+	const bytes = new TextEncoder().encode(
+		JSON.stringify(paintedHullRecords(root, standardShader)),
+	);
+	const digest = new Uint8Array(
+		await globalThis.crypto.subtle.digest("SHA-256", bytes),
+	);
+	return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
