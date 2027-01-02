@@ -51,7 +51,7 @@
 import { MERIDIAN_OFFSET_KM, type MeridianSide } from "./meridian";
 import { moonName, planetName, starName } from "./body-name";
 import { DOMAIN } from "./domains";
-import { type SystemRecord, stream } from "./galaxy";
+import { type SystemRecord, meridianEligible, stream } from "./galaxy";
 import { type Vec3, dot, lengthSq } from "./vec3";
 import {
 	type DrawnStationType,
@@ -957,7 +957,7 @@ function generateStations(
 	const outpost = raiderOutpost(record, planets, names.outpost);
 	if (outpost) stations.push(outpost);
 
-	if (primary && record.displayTL >= 14 && record.population >= 55) {
+	if (primary && (record.meridianFallback || meridianEligible(record))) {
 		const orbit = aroundBody(primary);
 		orbit.radiusKm = primary.radiusKm * 2;
 		for (const meridian of [-1, 1] as const) {

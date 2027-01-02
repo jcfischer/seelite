@@ -187,7 +187,9 @@ test("a host gains two independently priced markets outside prior orbits", () =>
 		for (const record of generateGalaxy(0x5ee11e, galaxy).systems) {
 			const { stations, planets } = generateContents(record);
 			const ports = stations.filter((s) => s.meridian);
-			const expected = record.displayTL >= 14 && record.population >= 55;
+			const expected =
+				(record.displayTL >= 14 && record.population >= 55) ||
+				!!record.meridianFallback;
 			expect(ports.length).toBe(expected ? 2 : 0);
 			if (!expected) continue;
 			hosts++;
@@ -227,7 +229,7 @@ test("a host gains two independently priced markets outside prior orbits", () =>
 			}
 		}
 	}
-	expect(hosts).toBe(7);
+	expect(hosts).toBe(10);
 });
 
 test("the docking computer plans against both cities while collision ownership stays local", () => {

@@ -1,10 +1,10 @@
 # Meridian · node #1834
 
-The approved study is [#1104](https://github.com/jcfischer/seelite/issues/1104) at ea24616f. [PR #1841](https://github.com/jcfischer/seelite/pull/1841) carries the production evidence and review record. The private flight and matched views stay outside Git in seelite-looks/1834. Appearance sign-off belongs to the principal.
+The approved study is [#1104](https://github.com/jcfischer/seelite/issues/1104) at ea24616f. [PR #1841](https://github.com/jcfischer/seelite/pull/1841) carries the production evidence and review record. The private flight and matched views stay outside Git in seelite-looks/1834. The principal approved the production views and requested at least one pair in every galaxy.
 
 ## Flight contract
 
-A display technology level of at least 14 and population of at least 5.5 billion add one pair. World 0x5ee11e has seven hosts across its eight galaxies. The flight fixture is seed 5, galaxy 0, system 95 (Tibima).
+A display technology level of at least 14 and population of at least 5.5 billion add one pair. If none qualify, the connected layout selects the highest display technology level, then the largest population, then the lowest system index. All originally eligible systems keep their pair. World 0x5ee11e now has ten hosts across its eight galaxies, including three new hosts. Seed 3 starts at the new host Dianeres (galaxy 0, system 24). The flight fixture is seed 5, galaxy 0, system 95 (Tibima).
 
 Each 30 km drum rotates at 0.057174 rad/s around its own longitudinal axis, giving 1 g at 3 km. Signs oppose each other. The two axes are 10 km apart and share a circular orbit at twice the primary planet's radius. The original stations retain their draws and orbits. The 5 km offsets are constant in the system frame, so the two slots share a velocity and fixed orientation. Layer selection uses the common midpoint. Detail selection uses distance to the individual port.
 
@@ -14,7 +14,9 @@ Generator 12 appends distinct carriers. Tests check pre-existing market identiti
 
 ## Verification
 
-On 806eef03, 460 tests across 16 changed files cover placement, scale, contact normals, proxy containment, computer obstacles, swept hull impacts, free passage, markets, traffic and migration. The cruise fixture exercises 482 legs including 66 new approaches. Formatting, lint, comment checks, wiring and build ran locally. Probe selection includes all 152 scripts because sim.ts is shared. The full browser run belongs to the daily job. Exact-head smoke, CI, Sage dispositions and any subsequent changes are recorded on the PR.
+The focused tests cover placement, scale, contact normals, proxy containment, computer obstacles, swept hull impacts, free passage, markets, traffic and migration. The cruise fixture exercises 522 legs including 106 new approaches. Formatting, lint, comment checks, wiring and build ran locally. Probe selection includes all 152 scripts because sim.ts is shared. The full browser run belongs to the daily job. Exact-head smoke, CI, Sage dispositions and any subsequent changes are recorded on the PR.
+
+A sweep of seeds 0–127 across all eight galaxies generated the actual station lists of 262,144 systems. The 411 qualifying hosts stayed put. Each of 683 previously empty galaxies gained exactly one host. Of 1,024 galaxies, 965 had one pair, 48 had two and 11 had three. The lowest observed host technology level was 12 and the lowest population 5.0 billion. The guarantee follows from the nonempty 256-system layout and deterministic ranking, independent of the sample.
 
 ## Production measurements
 

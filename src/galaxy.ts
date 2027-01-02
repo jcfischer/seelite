@@ -249,6 +249,7 @@ export const ECONOMY_NAMES = [
 
 /** One system, as the galaxy knows it. What is *in* it is `system.ts`. */
 export interface SystemRecord {
+	readonly meridianFallback?: true;
 	galaxy: number;
 	/** 0…255 within its galaxy. */
 	index: number;
@@ -558,13 +559,15 @@ export function isConnected(
  * preview.
  */
 const LAYOUT_CACHE_LIMIT = 16;
-const layoutCache = new Map<string, { positions: Vec3[]; attempt: number }>();
+interface Layout {
+	positions: Vec3[];
+	attempt: number;
+	meridianFallback: number | undefined;
+}
+const layoutCache = new Map<string, Layout>();
 const galaxyOfLayout = new WeakMap<object, Galaxy>();
 
-export function layoutGalaxy(
-	worldSeed: number,
-	galaxy: number,
-): { positions: Vec3[]; attempt: number } {
+export function layoutGalaxy(worldSeed: number, galaxy: number): Layout {
 	const key = `${worldSeed >>> 0}:${galaxy}`;
 	const cached = layoutCache.get(key);
 	if (cached) return cached;
@@ -578,7 +581,16 @@ export function layoutGalaxy(
 			);
 		}
 		if (isConnected(positions)) {
-			const result = { positions, attempt };
+			const result = {
+				positions,
+				attempt,
+				meridianFallback: meridianFallback(
+					positions,
+					worldSeed,
+					galaxy,
+					attempt,
+				),
+			};
 			if (layoutCache.size >= LAYOUT_CACHE_LIMIT) {
 				// Insertion-ordered, so the first key is the oldest.
 				const oldest = layoutCache.keys().next().value;
@@ -615,13 +627,13 @@ const clamp = (x: number, lo: number, hi: number): number =>
  * come from the same stream, so inserting a draw between them moves every
  * economy in the galaxy.
  */
-export function systemFromPosition(
+function polityFromPosition(
 	worldSeed: number,
 	galaxy: number,
 	attempt: number,
 	index: number,
 	pos: Vec3,
-): SystemRecord {
+) {
 	const seed = systemSeedFor(worldSeed, galaxy, attempt, index);
 	const radiusLy = Math.sqrt(lengthSq(pos));
 	// **The profile coordinate, not the Euclidean distance.** See
@@ -665,10 +677,77 @@ export function systemFromPosition(
 	const population = 4 * tech + economy + government + 1;
 	const productivity = ((economy ^ 7) + 3) * (government + 4) * population * 8;
 
+	return {
+		seed,
+		radiusLy,
+		t,
+		government,
+		economy,
+		tech,
+		displayTL,
+		population,
+		productivity,
+	};
+}
+export function meridianEligible(
+	record: Pick<SystemRecord, "population" | "displayTL">,
+) {
+	return record.displayTL >= 14 && record.population >= 55;
+}
+function meridianFallback(
+	positions: Vec3[],
+	worldSeed: number,
+	galaxy: number,
+	attempt: number,
+) {
+	let best;
+	for (const [index, pos] of positions.entries()) {
+		const candidate = polityFromPosition(
+			worldSeed,
+			galaxy,
+			attempt,
+			index,
+			pos,
+		);
+		if (meridianEligible(candidate)) return undefined;
+		if (
+			!best ||
+			candidate.displayTL > best.displayTL ||
+			(candidate.displayTL === best.displayTL &&
+				candidate.population > best.population)
+		)
+			best = {
+				index,
+				displayTL: candidate.displayTL,
+				population: candidate.population,
+			};
+	}
+	return best!.index;
+}
+export function systemFromPosition(
+	worldSeed: number,
+	galaxy: number,
+	attempt: number,
+	index: number,
+	pos: Vec3,
+	fallback?: number,
+): SystemRecord {
+	const {
+		seed,
+		radiusLy,
+		t,
+		government,
+		economy,
+		tech,
+		displayTL,
+		population,
+		productivity,
+	} = polityFromPosition(worldSeed, galaxy, attempt, index, pos);
 	const name = systemName(stream(seed, DOMAIN.NAME));
 	const description = planetDescription(name, stream(seed, DOMAIN.DESC));
 
 	return {
+		...(index === fallback ? { meridianFallback: true as const } : {}),
 		galaxy,
 		index,
 		attempt,
@@ -693,8 +772,9 @@ export function systemFromPosition(
  *
  * It still needs the galaxy's layout, because a system's *position* is a
  * galaxy-level fact: the attempt number is part of its seed. What it does not
- * do is generate any other system's *record* — no name, no polity, no
- * description is computed for a system nobody asked for.
+ * do is generate any other system's *record* — no name or
+ * description is computed for a system nobody asked for. The layout compares
+ * polity scores to ensure a Meridian host.
  *
  * The layout itself is memoised (see `layoutGalaxy`), so the first call in a
  * session pays for it and the rest do not. Without that this function reads as
@@ -706,13 +786,17 @@ export function systemAt(
 	galaxy: number,
 	index: number,
 ): SystemRecord {
-	const { positions, attempt } = layoutGalaxy(worldSeed, galaxy);
+	const { positions, attempt, meridianFallback } = layoutGalaxy(
+		worldSeed,
+		galaxy,
+	);
 	return systemFromPosition(
 		worldSeed,
 		galaxy,
 		attempt,
 		index,
 		positions[index],
+		meridianFallback,
 	);
 }
 
@@ -733,7 +817,14 @@ export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
 		systems: Object.freeze(
 			layout.positions.map((pos, index) =>
 				Object.freeze(
-					systemFromPosition(worldSeed, galaxy, layout.attempt, index, pos),
+					systemFromPosition(
+						worldSeed,
+						galaxy,
+						layout.attempt,
+						index,
+						pos,
+						layout.meridianFallback,
+					),
 				),
 			),
 		),

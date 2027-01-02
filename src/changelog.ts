@@ -30,7 +30,7 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2027-01-02",
-		text: "In a few populous, high-tech systems, you can dock between two giant habitats spinning in opposite directions.",
+		text: "In a few populous, high-tech systems, you can dock at either of two giant habitats spinning in opposite directions.",
 		node: 1834,
 	},
 	{

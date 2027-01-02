@@ -149,7 +149,7 @@ describe("§9.1 namespace and baseline stability", () => {
 		// berths, less the visitor's) in every system `hasRaiderOutpost` admits, 1,148
 		// more; that too is said by kind below. Node #731 added one to three
 		// derelict slots to every system by government, 5,040; by kind below.
-		expect(carriers).toBe(45668);
+		expect(carriers).toBe(45686);
 		// #351 enrolled the relay and its tender: one of each in every system
 		// with a station to watch.
 		let raiders = 0;
@@ -184,6 +184,7 @@ describe("§9.1 namespace and baseline stability", () => {
 				if (hasRaiderOutpost(record.government)) expectedOutposts++;
 			}
 		}
+		expect(meridianStations).toBe(20);
 		expect(raiders).toBe(expectedRaiders);
 		expect(relays).toBe(expectedRelays);
 		expect(tenders).toBe(expectedRelays);
@@ -573,8 +574,8 @@ const VERSION_9_BASELINE_FINGERPRINTS = [
 ];
 
 const GOLDEN_FINGERPRINTS = [
-	2858117403, 696480735, 1238930865, 2449049888, 3123927866, 2748778214,
-	3072036612, 2535047707,
+	2858117403, 696480735, 1238930865, 3401347081, 3123927866, 2748778214,
+	1697910389, 440893810,
 ];
 
 // ---------------------------------------------------------------------------
