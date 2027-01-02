@@ -3,6 +3,7 @@ import { Box3, Mesh, Vector3 } from "three";
 import { hullBox } from "../src/collision";
 import { generateGalaxy } from "../src/galaxy";
 import { HULL_SPECS } from "../src/hull";
+import { marketRow, marketStationOf, stationCommodities } from "../src/market";
 import { MERIDIAN_CENTER_Z, meridianPhase } from "../src/meridian";
 import { buildMeridian } from "../src/meridian-mesh";
 import {
@@ -169,4 +170,47 @@ test("older postcard views retain their original station roster while saves gain
 	);
 	expect(today.bodies.slice(0, -2)).toEqual(older.bodies);
 	expect(today.bodies).toHaveLength(older.bodies.length + 2);
+});
+
+test("a host gains two independently priced markets outside prior orbits", () => {
+	let hosts = 0;
+	for (let galaxy = 0; galaxy < 8; galaxy++) {
+		for (const record of generateGalaxy(0x5ee11e, galaxy).systems) {
+			const { stations, planets } = generateContents(record);
+			const ports = stations.filter((s) => s.meridian);
+			const expected = record.displayTL >= 14 && record.population >= 55;
+			expect(ports.length).toBe(expected ? 2 : 0);
+			if (!expected) continue;
+			hosts++;
+			const primary = planets.find((p) => p.isPrimary)!;
+			const markets = stations
+				.filter((s) => s.type === "trade")
+				.map((s) => marketStationOf(s, record.seed));
+			expect(new Set(markets.map((m) => m.seed)).size).toBe(3);
+			expect(new Set(stations.map((s) => s.name)).size).toBe(stations.length);
+			for (const market of markets) {
+				const goods = stationCommodities(market);
+				expect(goods.length).toBeGreaterThan(0);
+				for (const good of goods)
+					expect(
+						marketRow(good, record.economy, market, 0).priceCr,
+					).toBeGreaterThan(0);
+			}
+			for (const port of ports) {
+				expect(port.parentId).toBe(primary.id);
+				for (const original of stations.filter(
+					(s) => s.parentId === primary.id && !s.meridian,
+				)) {
+					expect(port.orbit.radiusKm - original.orbit.radiusKm).toBeGreaterThan(
+						2 * 50,
+					);
+				}
+				for (const moon of primary.moons)
+					expect(
+						Math.abs(moon.orbit.radiusKm - port.orbit.radiusKm),
+					).toBeGreaterThan(moon.radiusKm + 50);
+			}
+		}
+	}
+	expect(hosts).toBe(7);
 });
