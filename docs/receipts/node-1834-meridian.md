@@ -18,16 +18,20 @@ On 806eef03, 460 tests across 16 changed files cover placement, scale, contact n
 
 ## Production measurements
 
-On 3dd79fd6 the private comparison page embeds four paired stills and 480 H.264 frames from the Vite production preview. The camera tracks through four views at 24 frames per second. The cockpit is hidden for the film and visible for timing. The built game on Apple M5 Pro, Chromium ANGLE Metal, 1440 × 810, showed both halves in far → near → near → far → near together across the hysteresis band. The slots stayed at zero phase while the drums advanced in opposite directions.
+On c1232f97 the private comparison page embeds four paired stills and 480 H.264 frames from the Vite production preview. The camera tracks through four views at 24 frames per second. The cockpit is hidden for the film and visible for timing. The built game on Apple M5 Pro, Chromium ANGLE Metal, 1440 × 810, showed both halves in far → near → near → far → near together across the hysteresis band. The slots stayed at zero phase while the drums advanced in opposite directions.
 
 The following figures come from the settled game, clock held, in the GPU queue. Each view used two passes in reverse order of four variants. The variants were normal rendering, hidden pair, forced full detail with both bays enabled, and drums with fixed hubs but no aperture groups. Each pass warmed four frames, timed 18 consecutive draws with a GPU readback at the end, then timed 12 individual draws with a readback each. Renderer counters include every pass. The table gives extra calls and triangles against hidden, and whole-scene median and p95 elapsed milliseconds for the individual draws. This short sample includes readback overhead and excludes simulation.
 
 | Camera | Extra calls | Extra triangles | High ms | Low ms |
 | --- | ---: | ---: | ---: | ---: |
-| 300 km from midpoint | 10 | 9,824 | 1.7 / 1.9 | 1.4 / 1.6 |
-| 30 km along axis, 3 km up | 96 | 109,168 | 3.3 / 3.6 | 2.4 / 2.9 |
-| 2 km from 01, slightly off axis | 347 | 2,342,596 | 4.6 / 5.0 | 3.8 / 4.5 |
+| 300 km from midpoint | 10 | 9,824 | 1.9 / 2.1 | 1.9 / 2.1 |
+| 30 km along axis, 3 km up | 98 | 109,172 | 2.6 / 3.4 | 2.4 / 3.1 |
+| 2 km from 01, slightly off axis | 348 | 2,342,598 | 4.5 / 5.0 | 4.7 / 5.3 |
 
-At 30 km the forced full pair added 751 calls and 4,347,072 triangles. The two fitted bays were the main cost. Keep the aperture lights to 100 km but only draw the interior within 4 km of its own hub. Batch the drums and bridges by material and moving frame. Their 26 calls at 30 km exclude the two aperture groups. The study's 2,138 calls came from a different scene. Reduce drum detail beyond 180 km on high and 100 km on low. At 300 km the forced full pair added 38 visible calls with the existing interior detail rules still in effect.
+At 30 km the forced full pair added 753 calls and 4,347,076 triangles. The two fitted bays were the main cost. Keep the aperture lights to 100 km but only draw the interior within 4 km of its own hub. Batch the drums and bridges by material and moving frame. Their 26 calls at 30 km exclude the two aperture groups. The study's 2,138 calls came from a different scene. Reduce drum detail beyond 180 km on high and 100 km on low. At 300 km the forced full pair added 40 visible calls with the existing interior detail rules still in effect.
 
-The two procedural assemblies in an instrumented development game at 8abf877c took 63.6 ms to construct synchronously after boot, with 3,946,496 geometry bytes and two sets of four maps (1024 × 256, twice 1536 × 2048, 1024 × 1024). This excludes bay fittings and first GPU upload. Construction at entry remains a one-off cost. At that revision the normal docking path granted clearance at 01 manually and 02 with the computer from 4.8 km sideways and 3.2 km ahead of the plane. Arrival took 14.0 and 67.2 seconds respectively with zero impacts. The subsequent visual change hides bay contents at range and leaves the docking code untouched.
+A recessed front wall and a range-dependent shade inside each slot ease the transition between 2 and 4 km. At the threshold with the camera fixed on 01, switching the interior on and off changed no colour channel by more than 4/255 at either quality. The cue lights remain visible.
+
+The two assemblies use five texture sources. Both draw from the same 1024 × 256 plates, 1536 × 2048 skin and 1536 × 2048 glazing. Each numbered cap has its own 1024 × 1024 map. The two sets of independently disposable handles share the common sources. Four synchronous production rebuilds of Tibima with assets already loaded took 121.3–134.9 ms. The two body iterations including fitted bays accounted for 113.0–119.2 ms. This excludes first GPU upload. Construction runs at boot, in the dark jump cut or on an explicit reset across systems. A slow entry can lengthen that pause.
+
+At 8abf877c the normal docking path granted clearance at 01 manually and 02 with the computer from 4.8 km sideways and 3.2 km ahead of the plane. Arrival took 14.0 and 67.2 seconds respectively with zero impacts. The subsequent rendering changes leave docking logic untouched.
