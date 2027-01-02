@@ -1,4 +1,5 @@
 import type { HaulerPlan } from "./inter-system-traffic";
+import { MARKET_PERIOD_MIN } from "./market";
 import { nextRefineryAt } from "./refinery-output";
 import { recoveryDue } from "./stock-recovery";
 import { FreightVisit } from "./freight-catchup";
@@ -154,6 +155,12 @@ export interface HandoverHost {
 	say(message: string): void;
 	repaint(): void;
 }
+
+/** Whether settling to `now` would replay more than one run of some refinery. */
+export const refineryBacklog = (world: WorldState, now: number): boolean =>
+	world.galaxies.some(
+		(env) => nextRefineryAt(env.freight) + MARKET_PERIOD_MIN * 60 <= now,
+	);
 
 export const REFINERY_BATCH = 64;
 export const REFINERY_SLICE_MS = 4;

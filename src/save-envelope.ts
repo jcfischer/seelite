@@ -191,6 +191,8 @@ import {
  * catalogue.
  */
 export const SAVE_SCHEMA_VERSION = 26;
+/** Written only for a record holding `commander.clockS`, so a build that cannot read it refuses it. */
+export const DEFERRED_SAVE_SCHEMA_VERSION = 27;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -437,6 +439,9 @@ function migrateArcRequests(raw: unknown, version: number): unknown {
  *  rungs together.
  */
 export interface CommanderRecord {
+	// https://github.com/jcfischer/seelite/issues/1812
+	clockS?: number | undefined;
+
 	sweepReadings: SweepReading[];
 
 	requests: RequestsState;
@@ -588,6 +593,8 @@ const canonicalCommander = (record: CommanderRecord) => {
 	for (const name of Object.keys(record.state.cargo).sort())
 		cargo[name] = record.state.cargo[name];
 	return {
+		// Stryker disable next-line ConditionalExpression: false writes an undefined key, which JSON drops. https://github.com/jcfischer/seelite/issues/1812
+		...(record.clockS === undefined ? {} : { clockS: record.clockS }),
 		sweepReadings: [...record.sweepReadings].sort((a, b) =>
 			a.id.localeCompare(b.id),
 		),
@@ -703,11 +710,32 @@ const refuseDerelicts = (world: unknown, version: number): void => {
  */
 export const serializeSave = (save: SaveEnvelope): SaveRecordBody => {
 	const body = {
-		saveSchemaVersion: SAVE_SCHEMA_VERSION,
+		saveSchemaVersion:
+			save.commander.clockS === undefined
+				? SAVE_SCHEMA_VERSION
+				: DEFERRED_SAVE_SCHEMA_VERSION,
 		world: serializeWorld(save.world),
 		commander: canonicalCommander(save.commander),
 	};
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
+};
+
+/** The clock a loaded game starts on: ahead of the world's while it still owes refinery runs. */
+export const savedClock = ({ world, commander }: SaveEnvelope): number =>
+	commander.clockS ?? world.gameTime;
+
+const parseClock = (
+	commander: unknown,
+	worldTime: number,
+	version: number,
+): number | undefined => {
+	const o = asObject(commander, "commander");
+	if (o.clockS === undefined) return undefined;
+	if (version < DEFERRED_SAVE_SCHEMA_VERSION)
+		fail("legacy commander contains a pending clock");
+	const clockS = num(o, "clockS", "commander");
+	if (clockS < worldTime) fail("commander.clockS is before the world clock");
+	return clockS;
 };
 
 const asObject = (raw: unknown, what: string): Record<string, unknown> => {
@@ -1061,11 +1089,13 @@ export function parseSave(raw: unknown): SaveEnvelope {
 	if (
 		typeof version !== "number" ||
 		(version !== SAVE_SCHEMA_VERSION &&
+			version !== DEFERRED_SAVE_SCHEMA_VERSION &&
 			!(LEGACY_SAVE_SCHEMA_VERSIONS as readonly number[]).includes(version))
 	)
 		fail(
 			`saveSchemaVersion ${String(version)} is unsupported; expected ${[
 				SAVE_SCHEMA_VERSION,
+				DEFERRED_SAVE_SCHEMA_VERSION,
 				...LEGACY_SAVE_SCHEMA_VERSIONS,
 			].join(" or ")}`,
 		);
@@ -1152,9 +1182,11 @@ export function parseSave(raw: unknown): SaveEnvelope {
 						fail("legacy world contains typed fitting");
 	}
 
+	const clockS = parseClock(o.commander, world.gameTime, version as number);
+	const atClock = clockS === undefined ? world : { ...world, gameTime: clockS };
 	const commander = parseCommander(
 		o.commander,
-		world.gameTime,
+		atClock.gameTime,
 		version as number,
 		Object.fromEntries(world.galaxies.map((g, i) => [i, g.visited])),
 	);
@@ -1186,7 +1218,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		fail("commander.sweepReadings is missing from saveSchemaVersion 11");
 	commander.sweepReadings = parseSweepReadings(
 		sweepReadings,
-		world,
+		atClock,
 		version as number,
 	);
 	const offers = [
@@ -1234,6 +1266,8 @@ export function parseSave(raw: unknown): SaveEnvelope {
 
 		offer.reportName = stationNameOf(offer.reportAt, "report station");
 	}
+	// Stryker disable next-line ConditionalExpression: true assigns undefined, which reads as absent. https://github.com/jcfischer/seelite/issues/1812
+	if (clockS !== undefined) commander.clockS = clockS;
 	return {
 		world: reconcileRescueBerths(world, commander.state.loadout),
 		commander,

@@ -383,6 +383,15 @@ warns about elsewhere. The Game-level Saving display and the suppression of
 repeat input and departure while a commit is pending ship with the first
 consumer (refinery submission and collection), not with the store.
 
+**A save never replays a refinery backlog (node #1812).** When a refinery is
+two or more production periods behind the pilot's clock, the record holds the
+world as last settled and the optional `commander.clockS`. Loading starts the
+clock there and drains through the live scheduler, and `SaveStore.commit`
+answers `stale` until then. A record without the field loads on its world clock.
+A record with the field is written as save schema version 27, so a build from
+before the field refuses it without changing it. Every other record is still
+version 26.
+
 This model deliberately does not choose:
 
 - which infrastructure carriers v1 ships;

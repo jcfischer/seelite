@@ -738,6 +738,7 @@ import {
 	FreighterIncident,
 	type LeadFacts,
 	type LossFacts,
+	refineryBacklog,
 } from "./freighter-incident";
 import {
 	GOVERNMENT_NAMES,
@@ -1404,6 +1405,7 @@ import {
 	type CommanderRecord,
 	newCommanderRecord,
 	type SaveEnvelope,
+	savedClock,
 	serializeSave,
 } from "./save-envelope";
 import {
@@ -2985,6 +2987,7 @@ class Game {
 	/** Set by the load arm, read once by the constructor: a restored ship keeps
 	 *  the attitude it was saved with rather than being turned to face a star. */
 	private restoredAttitude = false;
+	private relayOwed = false;
 	/** The save, once the boot has opened a store. Null in every workbench
 	 *  route and in a probe that did not ask for one, so every call site is a
 	 *  no-op there rather than a guard at each. */
@@ -4708,7 +4711,7 @@ class Game {
 				save.world.seed,
 				save.commander.galaxyIndex,
 				save.commander.systemIndex,
-				save.world.gameTime,
+				savedClock(save),
 			);
 			this.commerceWorld = save.world;
 			this.shipmentArrivalAllowsPast = false;
@@ -4813,7 +4816,8 @@ class Game {
 		if (boot.warning) console.warn(boot.warning);
 		this.flownHull = boot.hull;
 		this.condition = this.flownFullCondition();
-		this.observeCurrentSystemRelay();
+		this.relayOwed = refineryBacklog(this.commerceWorld, this.world.gameTime);
+		if (!this.relayOwed) this.observeCurrentSystemRelay();
 		for (const _body of this.world.system.bodies)
 			this.scannerContactBuffer.push({} as ScannerContact);
 		this.updateLocalFrameBody();
@@ -8297,6 +8301,10 @@ class Game {
 		const settled = this.freighterIncident.advance(this.lossFacts());
 		if (this.freighterIncident.refining) return false;
 		if (settled) this.adoptWorld(settled);
+		if (this.relayOwed) {
+			this.relayOwed = false;
+			this.observeCurrentSystemRelay();
+		}
 		if (
 			this.leg.attackSite &&
 			!ownedAttack(this.commerceWorld, this.world.system)
@@ -21872,12 +21880,20 @@ class Game {
 	 * this wrote the advance back, because `advanceTo` is path-independent —
 	 * advancing in two steps equals advancing once — which
 	 * `tests/world-state.test.ts` holds across a completion.
+	 *
+	 * **With a refinery more than one run behind, nothing is advanced** (node
+	 * #1812): the record holds the world as last adopted beside the pilot's
+	 * clock, and the load replays it through the sliced scheduler.
 	 */
 	saveEnvelope(): SaveEnvelope {
-		return {
-			world: this.worldAtClock(),
-			commander: this.commanderRecord(),
-		};
+		const commander = this.commanderRecord();
+		const now = this.world.gameTime;
+		return refineryBacklog(this.commerceWorld, now)
+			? {
+					world: this.commerceWorld,
+					commander: { ...commander, clockS: now },
+				}
+			: { world: this.worldAtClock(), commander };
 	}
 
 	/**

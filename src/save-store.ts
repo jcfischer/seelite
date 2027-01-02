@@ -78,6 +78,7 @@ import {
 import { holdingsAfterDeath } from "./holdings";
 import {
 	type CommanderRecord,
+	DEFERRED_SAVE_SCHEMA_VERSION,
 	SAVE_SCHEMA_VERSION,
 	parseSave,
 	type SaveEnvelope,
@@ -740,7 +741,8 @@ export class SaveStore {
 		while (this.inFlight) await this.inFlight.catch(() => {});
 		const live = this.current();
 		const base = live.commander.txSeq;
-		if (op.txSeq !== base) return "stale";
+		if (op.txSeq !== base || live.commander.clockS !== undefined)
+			return "stale";
 		if (base >= Number.MAX_SAFE_INTEGER)
 			fail("transaction sequence exhausted; export this Commander");
 		const applied = op.apply(live);
@@ -1410,10 +1412,14 @@ export class CommanderCatalog {
 
 	async prepareForBoot(slot: string): Promise<unknown | null> {
 		let live = await this.backend.read(slot, "live");
+		const current: number[] = [
+			SAVE_SCHEMA_VERSION,
+			DEFERRED_SAVE_SCHEMA_VERSION,
+		];
 		const legacy = (raw: unknown) =>
 			raw !== null &&
 			raw !== undefined &&
-			(raw as SaveRecordBody).saveSchemaVersion !== SAVE_SCHEMA_VERSION;
+			!current.includes((raw as SaveRecordBody).saveSchemaVersion);
 		if (!legacy(live)) {
 			const checkpoint = await this.backend.read(slot, "lastDocked");
 			if (!legacy(checkpoint)) return live;
