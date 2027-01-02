@@ -738,19 +738,18 @@ import {
 	type LossFacts,
 } from "./freighter-incident";
 import {
-	GALAXY_RADIUS_LY,
 	GOVERNMENT_NAMES,
 	generateGalaxy,
 	type SystemRecord,
 	startSystem,
-	stream,
 } from "./galaxy";
 // The plane a system's bodies orbit near, and the plane the horizon line is
 // rolled against, in one declaration (#430). Authored in `galaxy-frame.ts` because
 // that module's whole subject is the relation between this plane and the
 // cluster's; the roll below is its consumer, and the one in `hud.ts` reads the
 // vector handed to it.
-import { SYSTEM_PLANE_NORMAL, systemCoreBearing } from "./galaxy-frame";
+import { SYSTEM_PLANE_NORMAL } from "./galaxy-frame";
+import { type PreparedSky, prepareSky, systemSky, takeSky } from "./sky-bake";
 import { type Course, courseProgress, setCourse } from "./galaxy-route";
 // The pad, normalised. What any of it *means* is `pollPad` and the panel
 // routing below, and nowhere else — that module was copied in from seekolous
@@ -862,8 +861,6 @@ import {
 } from "./legal";
 import {
 	EXPOSURE,
-	equirectEnvironment,
-	gasParamsFrom,
 	hemisphereIntensityFor,
 	LIGHT_RIG,
 	type SkyBakeParams,
@@ -6193,6 +6190,21 @@ class Game {
 		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		for (const _ of warmStationProxies(contentsFor(to).stations)) yield;
 		yield* warmInboundBounds(this.world.galaxy, to, contentsFor);
+		yield;
+		this.preparedSky = this.prepareDestinationSky(
+			to,
+			contentsFor(to).star.color,
+		);
+	}
+
+	private prepareDestinationSky(
+		to: number,
+		starColor: number,
+	): PreparedSky | null {
+		const record = this.world.galaxy.systems.find((s) => s.index === to);
+		if (!record) return null;
+		const { sky } = systemSky(record, starColor, this.nebulaOptions.enabled);
+		return prepareSky(sky);
 	}
 
 	private readonly heldLayers = new Set<RenderPass>();
@@ -6687,6 +6699,7 @@ class Game {
 	private environmentMap: THREE.Texture | null = null;
 	private environmentTarget: THREE.WebGLRenderTarget | null = null;
 	private skyPmrem: THREE.PMREMGenerator | null = null;
+	private preparedSky: PreparedSky | null = null;
 
 	/** The pre-PMREM equirectangular source, kept so it can serve as both
 	 *  `scene.environment` (convolved) and `backdropScene.background` (raw).
@@ -6746,30 +6759,13 @@ class Game {
 	 * turns them into textures.
 	 */
 	private buildEnvironment() {
-		// Haze: direction toward the galactic core, in world frame.
-		const record = this.world.system.record;
-		// Read once per system and kept: the Core mark on the glass draws from
-		// this same value (node #478), so the glow and the mark cannot disagree.
-		const core = systemCoreBearing(record);
+		const { sky, core } = systemSky(
+			this.world.system.record,
+			this.world.system.contents.star.color,
+			this.nebulaOptions.enabled,
+		);
 		this.coreDir = core;
-		// Strength: how far from the cluster centre this system is. Systems near
-		// the centre see an almost uniform sky; rim systems see a bright core
-		// direction. Normalised by the galaxy radius so it ranges ~0..1.
-		const rLy = Math.hypot(record.pos.x, record.pos.y, record.pos.z);
-		const hazeStrength = Math.min(1, rLy / GALAXY_RADIUS_LY);
-
-		// Gas: per-system nebula colour and density, from DOMAIN.GAS.
-		const starColor = this.world.system.contents.star.color;
-		const gasRand = stream(record.seed, DOMAIN.GAS);
-		const gas = gasParamsFrom(starColor, gasRand);
-
-		const bakeParams: SkyBakeParams = {
-			haze: core
-				? { coreBearing: [core.x, core.y, core.z], strength: hazeStrength }
-				: null,
-			gas: this.nebulaOptions.enabled ? null : gas,
-		};
-		this.bakeSky({ ...bakeParams, nebula: this.nebulaOptions.enabled });
+		this.bakeSky(sky);
 	}
 
 	/**
@@ -6798,7 +6794,8 @@ class Game {
 		this.nebulaTarget = null;
 		this.nebulaBakeStats = null;
 		this.skyBake = sky;
-		const { data, width, height } = equirectEnvironment(sky);
+		const { data, width, height } = takeSky(this.preparedSky, sky);
+		this.preparedSky = null;
 
 		const source = new THREE.DataTexture(
 			data,
