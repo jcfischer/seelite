@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
+import { canvasTexture } from "./gpu-sources";
 import type { HullId } from "./hull";
 
 export const hullNumber = (seed: number) =>
@@ -56,25 +57,28 @@ function hullNumberMap(seed: number) {
 	const canvas = document.createElement("canvas");
 	canvas.width = 256;
 	canvas.height = 156;
-	const ink = canvas.getContext("2d")!;
-	ink.scale(0.25, 0.25);
-	ink.fillStyle = "#112634";
-	ink.fillRect(0, 0, 1024, 624);
-	ink.fillStyle = "#fff7d5";
-	ink.font = "900 490px Arial";
-	ink.textAlign = "center";
-	ink.fillText(hullNumber(seed), 512, 422, 938);
-	ink.fillStyle = "#ffad2f";
-	for (let i = 0; i < 8; i++) {
-		const x = 34 + i * 122;
-		ink.beginPath();
-		ink.moveTo(x, 578);
-		ink.lineTo(x + 53, 477);
-		ink.lineTo(x + 120, 477);
-		ink.lineTo(x + 67, 578);
-		ink.fill();
-	}
-	const map = new THREE.CanvasTexture(canvas);
+	const redraw = () => {
+		const ink = canvas.getContext("2d")!;
+		ink.setTransform(0.25, 0, 0, 0.25, 0, 0);
+		ink.fillStyle = "#112634";
+		ink.fillRect(0, 0, 1024, 624);
+		ink.fillStyle = "#fff7d5";
+		ink.font = "900 490px Arial";
+		ink.textAlign = "center";
+		ink.fillText(hullNumber(seed), 512, 422, 938);
+		ink.fillStyle = "#ffad2f";
+		for (let i = 0; i < 8; i++) {
+			const x = 34 + i * 122;
+			ink.beginPath();
+			ink.moveTo(x, 578);
+			ink.lineTo(x + 53, 477);
+			ink.lineTo(x + 120, 477);
+			ink.lineTo(x + 67, 578);
+			ink.fill();
+		}
+	};
+	redraw();
+	const map = canvasTexture(canvas, redraw);
 	map.colorSpace = THREE.SRGBColorSpace;
 	map.anisotropy = 8;
 	return map;
