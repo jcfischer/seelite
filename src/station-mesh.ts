@@ -195,7 +195,10 @@ export function stationSilhouetteKm(
 /** What the renderer gets back: a root oriented to the aperture axis, and the
  *  part of it that spins. */
 export interface StationMesh {
-	meridian?: ReturnType<typeof buildMeridian>;
+	meridian?: ReturnType<typeof buildMeridian> & {
+		bay: THREE.Object3D;
+		shade: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+	};
 	animate?: (time: number) => void;
 	/** Local **+Z is the aperture axis**, and the object is one core radius
 	 *  across — the caller aims this and scales it by `radiusKm × layerFactor`,
@@ -6939,7 +6942,22 @@ export function buildStationMesh(
 			fixtures,
 			STATION_GEOMETRY.trade.aperturePlaneKm,
 			station.berthSeed,
+			0.024,
 		);
+		const bay = spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
+		const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
+		const shade = new THREE.Mesh(
+			new THREE.PlaneGeometry(aperture.widthKm, aperture.heightKm),
+			new THREE.MeshBasicMaterial({
+				color: 0x101820,
+				transparent: true,
+				depthWrite: false,
+			}),
+		);
+		shade.position.z = aperturePlaneKm - 0.002;
+		shade.name = "meridian-bay-shade";
+		shade.renderOrder = 1;
+		spinner.add(shade);
 		const root = normalise("trade", [spinner, meridian.root]);
 		const nameplates: THREE.Mesh[] = [];
 		spinner.traverse((o) => {
@@ -6947,7 +6965,7 @@ export function buildStationMesh(
 				nameplates.push(o);
 		});
 		return {
-			meridian,
+			meridian: { ...meridian, bay, shade },
 			root,
 			spinner,
 			fixtures,
@@ -7023,8 +7041,10 @@ export function updateStationVisuals(
 	mesh.meridian?.update(gameTime, distanceKm, quality);
 	if (mesh.meridian) {
 		mesh.spinner.visible = distanceKm < 100;
-		const bay = mesh.spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
+		const { bay, shade } = mesh.meridian;
 		bay.visible = distanceKm < 4;
+		shade.material.opacity = THREE.MathUtils.smoothstep(distanceKm, 2, 4);
+		shade.visible = shade.material.opacity > 0;
 	}
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);

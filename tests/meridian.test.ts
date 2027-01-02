@@ -263,13 +263,17 @@ test("the axial slot stays lit from beyond the bay detail range on both quality 
 	const mesh = buildStationMesh(station, 0xffffff);
 	const bay = mesh.spinner.getObjectByName(INTERIOR_GROUP_NAME)!;
 	for (const quality of ["high", "low"] as const) {
-		for (const distance of [30, 2, 10, 1]) {
+		for (const distance of [30, 2, 3, 4, 10, 1]) {
 			updateStationVisuals(mesh, 0, distance, quality);
 			expect(mesh.spinner.visible).toBe(true);
 			expect(mesh.spinner.getObjectByName("aperture-light")!.visible).toBe(
 				true,
 			);
 			expect(bay.visible).toBe(distance < 4);
+			const shade = mesh.spinner.getObjectByName("meridian-bay-shade") as Mesh;
+			expect(shade.visible).toBe(distance > 2);
+			if (shade.visible && !Array.isArray(shade.material))
+				expect(shade.material.opacity).toBe(distance === 3 ? 0.5 : 1);
 		}
 	}
 	mesh.dispose?.();

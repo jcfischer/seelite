@@ -14,6 +14,7 @@
  * typed domains the envelope must carry through a round trip.
  */
 
+import { preMeridian } from "./helpers/pre-meridian";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { derelictSlotCount } from "../src/derelict-slots";
@@ -71,7 +72,6 @@ function legacyWorldFixture(raw: unknown): any {
 	const { integrity, ...body } = o;
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 }
-import { preMeridian } from "./helpers/pre-meridian";
 const WORLD = 0x5ee11e;
 const VERSION_11_BASELINE_FINGERPRINTS = [
 	3184663648, 3983124722, 918239107, 2449049888, 233068355, 396838080,
