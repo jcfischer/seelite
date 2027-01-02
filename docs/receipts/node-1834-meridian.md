@@ -10,13 +10,15 @@ Each 30 km drum rotates at 0.057174 rad/s around its own longitudinal axis, givi
 
 Use the open space between the cities to line up on either forward slot. The two aft hubs are closed. Both forward bays use the trade aperture, clearance and approach rules. Each destination owns its own market and half of the fixed bridges. The computer plans against both collision proxies. Contact belongs to the struck port. The conservative shell covers the rotating silhouette at every phase. Radial tests at half-degree intervals bound it between 3.0499 and 3.077 km. The hub proxy is cut around the standard trade interior and lane. Local traffic, staged large ships and inter-system haulers keep their original destinations.
 
-Generator 12 appends distinct carriers. Tests check pre-existing market identities and migration from generator 11. Older postcard recipes omit the new stations. The drums add no download, boot dependency or queue job. Standard bay fittings still follow the existing interior refresh. Each procedural assembly owns its geometry and texture handles, sharing the drum, glazing and hub sources for one system and follows normal station teardown. A later installation of the authored trade model cannot replace a Meridian hub.
+Generator 12 appends distinct carriers. Tests check pre-existing market identities and migration from generator 11. Older postcard recipes omit the new stations. The drums add no download, boot dependency or queue job. Standard bay fittings still follow the existing interior refresh. Each procedural assembly owns its geometry and texture handles and follows normal station teardown. The pair shares drum, glazing and hub sources within each system. A later installation of the authored trade model cannot replace a Meridian hub.
 
 ## Verification
 
 The focused tests cover placement, scale, contact normals, proxy containment, computer obstacles, swept hull impacts, free passage, markets, traffic and migration. The cruise fixture exercises 522 legs including 106 new approaches. Formatting, lint, comment checks, wiring and build ran locally. Probe selection includes all 152 scripts because sim.ts is shared. The full browser run belongs to the daily job. Exact-head smoke, CI, Sage dispositions and any subsequent changes are recorded on the PR.
 
 A sweep of seeds 0–127 across all eight galaxies generated the actual station lists of 262,144 systems. The 411 qualifying hosts stayed put. Each of 683 previously empty galaxies gained exactly one host. Of 1,024 galaxies, 965 had one pair, 48 had two and 11 had three. The lowest observed host technology level was 12 and the lowest population 5.0 billion. The guarantee follows from the nonempty 256-system layout and deterministic ranking, independent of the sample.
+
+On 1f95c4ad a hardware Chromium flight checked the new host Dianeres. Both halves changed render layers together. At 01 the manual approach reached the plane in 14.0 s. At 02 the computer started 4.8 km off-axis and 3.2 km ahead of the plane and reached it in 67.2 s. Both received clearance, completed docking, launched and returned to flight with zero impacts. Four stills and the flight log are in the private fallback directory.
 
 ## Production measurements
 
