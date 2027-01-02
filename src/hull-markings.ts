@@ -2,41 +2,57 @@ import * as THREE from "three";
 import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import type { HullId } from "./hull";
 
-export const registry = (seed: number) =>
+export const hullNumber = (seed: number) =>
 	String(Math.abs(seed) % 1000).padStart(3, "0");
+
+function placement(root: THREE.Group, id: HullId) {
+	switch (id) {
+		case "courier":
+			return {
+				centreM: [12.65, 2.76, 4.04],
+				extentM: [4.7, 2.18, 0.45],
+				panel: () =>
+					root
+						.getObjectByName("courier-hull-model")
+						?.getObjectByName("pale-steel-1"),
+			};
+		case "explorer":
+			return {
+				centreM: [14.4, 4.1, 27],
+				extentM: [6.6, 4.1, 1.3],
+				panel: (side: string) =>
+					root.getObjectByName(`explorer-${side}-nacelle`),
+			};
+		default:
+			return undefined;
+	}
+}
 
 export function paintPatches(root: THREE.Group, id: HullId) {
 	const patches: THREE.BufferGeometry[] = [];
-	if (id !== "courier" && id !== "explorer") return patches;
+	const patch = placement(root, id);
+	if (!patch) return patches;
 	root.updateWorldMatrix(true, true);
 	const local = root.matrixWorld.clone().invert();
 	for (const sign of [-1, 1]) {
 		const side = sign > 0 ? "starboard" : "port";
-		const courier = id === "courier";
-		const surface = courier
-			? root
-					.getObjectByName("courier-hull-model")
-					?.getObjectByName("pale-steel-1")
-			: root.getObjectByName("explorer-" + side + "-nacelle");
+		const surface = patch.panel(side);
 		if (!(surface instanceof THREE.Mesh)) continue;
 		const receiver = new THREE.Mesh(surface.geometry, surface.material);
 		receiver.matrixWorld.multiplyMatrices(local, surface.matrixWorld);
-		const centre = courier
-			? [12.65 * sign, 2.76, 4.04]
-			: [14.4 * sign, 4.1, 27];
-		const extent = courier ? [4.7, 2.18, 0.45] : [6.6, 4.1, 1.3];
+		const [x, y, z] = patch.centreM;
 		const geometry = new DecalGeometry(
 			receiver,
-			new THREE.Vector3().fromArray(centre).multiplyScalar(0.001),
+			new THREE.Vector3(sign * x, y, z).multiplyScalar(0.001),
 			new THREE.Euler(-Math.PI / 2, 0, 0),
-			new THREE.Vector3().fromArray(extent).multiplyScalar(0.001),
+			new THREE.Vector3().fromArray(patch.extentM).multiplyScalar(0.001),
 		);
 		patches.push(geometry);
 	}
 	return patches;
 }
 
-function registryMap(seed: number) {
+function hullNumberMap(seed: number) {
 	const canvas = document.createElement("canvas");
 	canvas.width = 256;
 	canvas.height = 156;
@@ -47,7 +63,7 @@ function registryMap(seed: number) {
 	ink.fillStyle = "#fff7d5";
 	ink.font = "900 490px Arial";
 	ink.textAlign = "center";
-	ink.fillText(registry(seed), 512, 422, 938);
+	ink.fillText(hullNumber(seed), 512, 422, 938);
 	ink.fillStyle = "#ffad2f";
 	for (let i = 0; i < 8; i++) {
 		const x = 34 + i * 122;
@@ -64,13 +80,13 @@ function registryMap(seed: number) {
 	return map;
 }
 
-export function paintRegistry(
+export function paintHullNumber(
 	root: THREE.Group,
 	id: HullId,
 	seed: number,
-	makeMap: (seed: number) => THREE.Texture = registryMap,
+	makeMap: (seed: number) => THREE.Texture = hullNumberMap,
 ) {
-	if (root.getObjectByName("registry")) return;
+	if (root.getObjectByName("hull-number")) return;
 	const patches = paintPatches(root, id);
 	if (!patches.length) return;
 	const material = new THREE.MeshStandardMaterial({
@@ -82,7 +98,7 @@ export function paintRegistry(
 	});
 	for (const patch of patches) {
 		const paint = new THREE.Mesh(patch, material);
-		paint.name = "registry";
+		paint.name = "hull-number";
 		root.add(paint);
 	}
 }

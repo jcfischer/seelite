@@ -2,7 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import * as THREE from "three";
 import { disposeSubtree } from "../src/gpu-teardown";
 import { HULL_SPECS } from "../src/hull";
-import { paintPatches, paintRegistry, registry } from "../src/hull-markings";
+import {
+	hullNumber,
+	paintHullNumber,
+	paintPatches,
+} from "../src/hull-markings";
 import { buildShipMesh } from "../src/ship-mesh";
 import {
 	DEFAULT_HULL_FINISH,
@@ -11,9 +15,10 @@ import {
 } from "../src/ship-surface";
 
 afterEach(() => setHullFinish(DEFAULT_HULL_FINISH));
-test("registry is a three-digit seed suffix", () => {
-	expect(registry(47)).toBe("047");
-	expect(registry(12345)).toBe("345");
+test("hullNumber is a three-digit seed suffix", () => {
+	expect(hullNumber(47)).toBe("047");
+	expect(hullNumber(12345)).toBe("345");
+	expect(hullNumber(-12345)).toBe("345");
 });
 for (const id of ["courier", "explorer"] as const)
 	for (const finish of HULL_FINISH_IDS)
@@ -50,9 +55,9 @@ test("refits reuse one hull-owned texture and material until trade-in", () => {
 		allocations++;
 		return new THREE.Texture();
 	};
-	for (let i = 0; i < 3; i++) paintRegistry(root, "explorer", 47, makeMap);
+	for (let i = 0; i < 3; i++) paintHullNumber(root, "explorer", 47, makeMap);
 	expect(allocations).toBe(1);
-	const marks = root.getObjectsByProperty("name", "registry") as THREE.Mesh<
+	const marks = root.getObjectsByProperty("name", "hull-number") as THREE.Mesh<
 		THREE.BufferGeometry,
 		THREE.MeshStandardMaterial
 	>[];
