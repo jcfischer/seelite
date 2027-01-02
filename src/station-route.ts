@@ -943,6 +943,7 @@ export function projectTrafficLeg(
 	if (freeChoice && !home)
 		throw new Error(`no home station ${actor.homeStationId}`);
 	const candidates = contents.stations
+		.filter((station) => !station.meridian)
 		.filter(
 			(station) =>
 				!home || STATION_LAWFUL[station.type] === STATION_LAWFUL[home.type],

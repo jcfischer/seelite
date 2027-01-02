@@ -1,3 +1,4 @@
+import { STATION_GEOMETRY } from "./station";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
@@ -256,8 +257,46 @@ export function buildMeridian(side: MeridianSide) {
 		fixed.add(hub);
 		tube(hub, plates, 0.52, 15.58, 0.75);
 
-		if (s > 0) continue;
-		tube(hub, dark, 0.41, 16.23, 0.62);
+		const plane = STATION_GEOMETRY.trade.aperturePlaneKm - MERIDIAN_CENTER_Z;
+		if (s < 0) tube(hub, dark, 0.41, 16.23, 0.62);
+		else {
+			const z = plane - 0.012;
+			const sideWall = new T.CylinderGeometry(
+				0.41,
+				0.41,
+				z - 15.92,
+				96,
+				1,
+				true,
+			);
+			mesh(hub, sideWall, dark, [0, 0, (z + 15.92) / 2]).rotation.x =
+				Math.PI / 2;
+			mesh(hub, new T.RingGeometry(0.18, 0.41, 96), steel, [0, 0, z]);
+			const { widthKm, heightKm } = STATION_GEOMETRY.trade.aperture;
+			for (const sign of [-1, 1]) {
+				box(
+					hub,
+					plates,
+					[0, sign * (0.1 + heightKm / 4), z],
+					[0.4, 0.2 - heightKm / 2, 0.014],
+				);
+				box(
+					hub,
+					plates,
+					[sign * (0.1 + widthKm / 4), 0, z],
+					[0.2 - widthKm / 2, heightKm, 0.014],
+				);
+				box(hub, blue, [0, sign * 0.084, z + 0.009], [0.35, 0.005, 0.003]);
+				for (let k = -8; k <= 8; k++)
+					box(
+						hub,
+						lamp,
+						[k * 0.021, sign * 0.15, z + 0.01],
+						[0.009, 0.004, 0.005],
+					);
+			}
+		}
+		const faceZ = s > 0 ? plane - 0.004 : 16.565;
 		for (let j = 0; j < 48; j++) {
 			const a = (j * tau) / 48;
 			const arm = new T.Group();
@@ -266,20 +305,20 @@ export function buildMeridian(side: MeridianSide) {
 			box(
 				arm,
 				j % 6 === 0 ? oxide : chalk,
-				[0.414, 0, 16.27],
+				[0.414, 0, faceZ - 0.315],
 				[0.038, 0.048, 0.48],
 			);
 			for (let k = 0; k < 4; k++)
 				box(
 					arm,
 					k === 0 ? blue : lamp,
-					[0.435, 0, 16.12 + k * 0.09],
+					[0.435, 0, faceZ - 0.46 + k * 0.09],
 					[0.006, 0.034, 0.006],
 				);
-			box(arm, steel, [0.328, 0, 16.56], [0.152, 0.04, 0.047]);
+			box(arm, steel, [0.328, 0, faceZ - 0.005], [0.152, 0.04, 0.047]);
 		}
-		ring(hub, chalk, 0.4, 16.565, 0.014);
-		ring(hub, oxide, 0.257, 16.565, 0.021);
+		ring(hub, chalk, 0.4, faceZ, 0.014);
+		ring(hub, oxide, 0.257, faceZ, 0.021);
 	}
 	function rod(a: XYZ, b: XYZ, mat: T.Material, width: number) {
 		const v = new T.Vector3(...a),
@@ -327,7 +366,10 @@ export function buildMeridian(side: MeridianSide) {
 			for (const child of fixed.children)
 				if (child instanceof T.Mesh)
 					child.visible =
-						detail || child.material === plates || child.material === chalk;
+						detail ||
+						child.material === plates ||
+						child.material === chalk ||
+						child.material === dark;
 		},
 	};
 }

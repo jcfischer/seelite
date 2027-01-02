@@ -1248,21 +1248,18 @@ export function stationProxyOf(station: StationPlan): StationProxy {
 	const key = `${station.meridian ?? 0}/${station.type}/${station.formId}:${station.berthSeed}:${station.assemblySeed}`;
 	const cached = placedCache.get(key);
 	if (cached) return cached;
-	let proxy = stationProxy(
-		station.type,
-		station.formId,
-		station.berthSeed,
-		station.assemblySeed,
-	);
+	const proxy = station.meridian
+		? proxyOf([], meridianSolids(station.meridian))
+		: stationProxy(
+				station.type,
+				station.formId,
+				station.berthSeed,
+				station.assemblySeed,
+			);
 	if (!proxy)
 		throw new Error(`${station.type} form ${station.formId} has no proxy`);
 	// A handful of stations per system; a long session of jumps is bounded by
 	// dropping the lot rather than tracking recency.
-	if (station.meridian)
-		proxy = {
-			...proxy,
-			static: [...proxy.static, ...meridianSolids(station.meridian)],
-		};
 	if (placedCache.size >= PLACED_CACHE_LIMIT) placedCache.clear();
 	placedCache.set(key, proxy);
 	return proxy;
@@ -1630,5 +1627,14 @@ function meridianSolids(side: MeridianSide) {
 		});
 	}
 	cylinder(0.45, MERIDIAN_CENTER_Z - 16.33, 0.37);
+	for (const sign of [-1, 1])
+		cylinder(0.72, MERIDIAN_CENTER_Z + sign * 15.15, 0.12);
+	const rim = STATION_GEOMETRY.trade.aperturePlaneKm + 0.025;
+	const hub = Array.from({ length: 12 }, (_, i) => {
+		const x0 = -0.444 + i * 0.074;
+		const y = Math.sqrt(0.444 ** 2 - Math.min(x0 * x0, (x0 + 0.074) ** 2));
+		return { x0, x1: x0 + 0.074, y0: -y, y1: y, z0: -0.45, z1: rim };
+	});
+	boxes.push(...cutAround(hub, bayHoles("trade")));
 	return boxes;
 }

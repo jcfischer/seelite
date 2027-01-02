@@ -234,7 +234,10 @@ export function buildHaulerPlans(
 						)) {
 							// A hauler keeps to its home's side of #490's line, as a local
 							// leg does in `station-route.ts` (node #491).
-							if (STATION_LAWFUL[dest.type] !== STATION_LAWFUL[s.type])
+							if (
+								dest.meridian ||
+								STATION_LAWFUL[dest.type] !== STATION_LAWFUL[s.type]
+							)
 								continue;
 							const bounds = boundsIfFits(r, away, dest, base.hullId);
 							if (

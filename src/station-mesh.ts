@@ -6929,18 +6929,43 @@ export function buildStationMesh(
 	station: StationPlan,
 	color: number,
 ): StationMesh {
-	const built = buildStationForm(
+	if (station.meridian) {
+		const meridian = buildMeridian(station.meridian);
+		const fixtures: StationFixture[] = [];
+		const spinner = buildAperture(
+			"trade",
+			fixtures,
+			STATION_GEOMETRY.trade.aperturePlaneKm,
+			station.berthSeed,
+		);
+		const root = normalise("trade", [spinner, meridian.root]);
+		const nameplates: THREE.Mesh[] = [];
+		spinner.traverse((o) => {
+			if (o.name === NAMEPLATE_NAME && o instanceof THREE.Mesh)
+				nameplates.push(o);
+		});
+		return {
+			meridian,
+			root,
+			spinner,
+			fixtures,
+			type: "trade",
+			formId: station.formId,
+			silhouetteKm: 0.6,
+			detail: "full",
+			accessories: [],
+			nameplates,
+			greebles: [],
+			dispose: () => disposeSubtree(root),
+		};
+	}
+	return buildStationForm(
 		station.type,
 		station.formId,
 		color,
 		station.berthSeed,
 		station.assemblySeed,
 	);
-	if (station.meridian) {
-		built.meridian = buildMeridian(station.meridian);
-		built.root.getObjectByName("km")!.add(built.meridian.root);
-	}
-	return built;
 }
 
 /**
@@ -6994,6 +7019,7 @@ export function updateStationVisuals(
 ): void {
 	mesh.animate?.(gameTime);
 	mesh.meridian?.update(gameTime, distanceKm, quality);
+	if (mesh.meridian) mesh.spinner.visible = distanceKm < 100;
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);
 	if (level !== "outline") mesh.lateDetail?.request();

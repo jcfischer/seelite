@@ -19169,7 +19169,10 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
-				if (distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)) {
+				if (
+					!station.meridian &&
+					distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)
+				) {
 					nearestStation = {
 						body,
 						station,
