@@ -591,6 +591,7 @@ const canonicalCommander = (record: CommanderRecord) => {
 	for (const name of Object.keys(record.state.cargo).sort())
 		cargo[name] = record.state.cargo[name];
 	return {
+		// Stryker disable next-line ConditionalExpression: false writes an undefined key, which JSON drops. https://github.com/jcfischer/seelite/issues/1812
 		...(record.clockS === undefined ? {} : { clockS: record.clockS }),
 		sweepReadings: [...record.sweepReadings].sort((a, b) =>
 			a.id.localeCompare(b.id),
@@ -1257,6 +1258,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 
 		offer.reportName = stationNameOf(offer.reportAt, "report station");
 	}
+	// Stryker disable next-line ConditionalExpression: true assigns undefined, which reads as absent. https://github.com/jcfischer/seelite/issues/1812
 	if (clockS !== undefined) commander.clockS = clockS;
 	return {
 		world: reconcileRescueBerths(world, commander.state.loadout),

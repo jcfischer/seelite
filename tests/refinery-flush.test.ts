@@ -19,7 +19,8 @@ import {
 	SaveStore,
 } from "../src/save-store";
 import { fnv1a } from "../src/rng";
-import { scheduleRefining } from "../src/refinery-output";
+import { sweepSources } from "../src/system-sweep";
+import { nextRefineryAt, scheduleRefining } from "../src/refinery-output";
 import {
 	advanceTo,
 	advanceWorldSteps,
@@ -213,6 +214,14 @@ describe.each(SIZES)("save flush with %i active refineries", (count) => {
 	});
 });
 
+test("a backlog starts when a second run falls due", () => {
+	const { world } = fixture(1);
+	const second =
+		nextRefineryAt(world.galaxies[0].freight) + MARKET_PERIOD_MIN * 60;
+	expect(refineryBacklog(world, second - 1)).toBe(false);
+	expect(refineryBacklog(world, second)).toBe(true);
+});
+
 test("loss history and deliveries survive a deferred flush", () => {
 	const incident = industrialIncident();
 	const world = structuredClone(incident.world);
@@ -396,6 +405,36 @@ describe("the saved clock", () => {
 			body.saveSchemaVersion = 25;
 		});
 		expect(() => parseSave(legacy)).toThrow("pending clock");
+	});
+
+	test("the world's own clock is accepted and a malformed one is named", () => {
+		const level = plain();
+		level.commander.clockS = world.gameTime;
+		expect(savedClock(reload(level))).toBe(world.gameTime);
+		const broken = (commander: unknown) =>
+			reseal(plain(), (body) => {
+				body.commander = commander;
+			});
+		expect(() => parseSave(broken("nobody"))).toThrow(
+			"commander is not an object",
+		);
+		expect(() => parseSave(broken({ clockS: "soon" }))).toThrow(
+			"commander: clockS is not a finite number",
+		);
+	});
+
+	test("a reading taken after the last settlement needs the saved clock", () => {
+		const readings = sweepSources(
+			{ ...world, gameTime: target },
+			record.galaxy,
+			record.index,
+		);
+		expect(readings.length).toBeGreaterThan(0);
+		const swept = plain();
+		swept.commander.sweepReadings = readings;
+		expect(() => reload(swept)).toThrow("system sweep");
+		swept.commander.clockS = target;
+		expect(reload(swept).commander.sweepReadings).toHaveLength(readings.length);
 	});
 
 	test("the system relay waits for the replayed world", () => {
