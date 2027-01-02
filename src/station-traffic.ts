@@ -132,6 +132,7 @@ export function stationTrafficRoster(
 		cycleMultiple: number;
 	},
 ): TrafficActor[] {
+	if (station.meridian) return [];
 	const interior = stationInterior(
 		station.type,
 		STATION_GEOMETRY[station.type].aperturePlaneKm,

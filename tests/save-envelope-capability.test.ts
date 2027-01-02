@@ -47,7 +47,7 @@ test("legacy nested and outer hashes are checked before the explicit timing migr
 	const loaded = parseSave(raw);
 	expect(SAVE_SCHEMA_VERSION).toBe(26);
 	expect(loaded.world.worldSchemaVersion).toBe(5);
-	expect(loaded.world.worldGeneratorVersion).toBe(11);
+	expect(loaded.world.worldGeneratorVersion).toBe(12);
 	expect(
 		loaded.world.galaxies.every(
 			(g) =>

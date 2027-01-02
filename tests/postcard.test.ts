@@ -78,7 +78,7 @@ describe("the recipe's constants agree with the modules that own them", () => {
 	test("a new recipe names the current generator, and 9 is still read", () => {
 		// Node #731's 10 added only undrawn derelict slots, so a version 9 view
 		// rebuilds as taken; the build that draws a wreck removes 9.
-		expect(POSTCARD_GENERATORS).toEqual([WORLD_GENERATOR_VERSION, 10, 9]);
+		expect(POSTCARD_GENERATORS).toEqual([WORLD_GENERATOR_VERSION, 11, 10, 9]);
 	});
 });
 

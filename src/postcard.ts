@@ -99,7 +99,7 @@ export const POSTCARD_READ_SCHEMAS: readonly number[] = [1, 2, 3];
  * view rebuilds exactly as it was taken. The build that first draws a wreck in
  * the scene changes that, and owes this list the removal of 9.
  */
-export const POSTCARD_GENERATORS: readonly number[] = [11, 10, 9];
+export const POSTCARD_GENERATORS: readonly number[] = [12, 11, 10, 9];
 
 /** `GALAXY_COUNT` and `SYSTEMS_PER_GALAXY`, restated for the leaf's reason. */
 export const POSTCARD_GALAXIES = 8;

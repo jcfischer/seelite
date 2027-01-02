@@ -555,6 +555,8 @@ export function stationPose(
 	const body = system.byId.get(stationId);
 	if (!body) throw new Error(`station ${stationId} has no placed body`);
 
+	if (station.meridian)
+		return { axis: v3(0, 0, 1), reference: v3(1, 0, 0), phaseRad: 0 };
 	const geometry = STATION_GEOMETRY[station.type];
 	let toward: Vec3;
 	if (geometry.axis === "parent") {
@@ -1960,7 +1962,7 @@ export function stationObstacles(
 		staged:
 			berthed.find(({ id }) => id === stationId)?.primitives ?? NONE_BERTHED,
 		spinRpm: station.spinRpm,
-		swing: turnOnOrbit(station.orbit),
+		swing: station.meridian ? v3(0, 0, 0) : turnOnOrbit(station.orbit),
 		coreRadiusKm: STATION_GEOMETRY[station.type].coreRadiusKm,
 	};
 }

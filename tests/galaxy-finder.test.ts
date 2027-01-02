@@ -1173,11 +1173,13 @@ describe("§9.4 facilities knowledge", () => {
 	 * checked it. Swept over every system of every galaxy, because it is a
 	 * property of the generator.
 	 */
-	test("no generated system carries two stations of one role", () => {
+	test("only Meridian adds duplicate trade facilities", () => {
 		let systems = 0;
 		for (let g = 0; g < GALAXY_COUNT; g++)
 			for (const system of generateGalaxy(WORLD_SEED, g).systems) {
-				const roles = generateContents(system).stations.map((s) => s.type);
+				const roles = generateContents(system).stations.map((s) =>
+					s.meridian ? s.id : s.type,
+				);
 				expect(new Set(roles).size).toBe(roles.length);
 				systems++;
 			}

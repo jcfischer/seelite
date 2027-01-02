@@ -52,6 +52,7 @@
  * (`a > 2·a_hab`) and its independent mass roll are spec'd (§6.2).
  */
 
+import { MERIDIAN_OFFSET_KM, type MeridianSide } from "./meridian";
 import { moonName, planetName, starName } from "./body-name";
 import { DOMAIN } from "./domains";
 import { type SystemRecord, stream } from "./galaxy";
@@ -344,6 +345,7 @@ export interface Belt {
 export type { StationType };
 
 export interface Station {
+	readonly meridian?: MeridianSide;
 	id: string;
 	/** Display-only proper name. Identity remains `id`; persistence remains
 	 *  `localCarrierId`. */
@@ -966,6 +968,36 @@ function generateStations(
 	const outpost = raiderOutpost(record, planets, names.outpost);
 	if (outpost) stations.push(outpost);
 
+	if (primary && record.displayTL >= 14 && record.population >= 55) {
+		const orbit = aroundBody(primary);
+		orbit.radiusKm = Math.max(
+			primary.radiusKm * 2,
+			...stations
+				.filter((s) => s.parentId === primary.id)
+				.map((s) => s.orbit.radiusKm + 500),
+		);
+		for (const moon of primary.moons) {
+			const safe = moon.radiusKm + 500;
+			if (Math.abs(moon.orbit.radiusKm - orbit.radiusKm) < safe)
+				orbit.radiusKm = moon.orbit.radiusKm + safe;
+		}
+		for (const meridian of [-1, 1] as const) {
+			const number = meridian === -1 ? "01" : "02";
+			const id = "station-meridian-" + number;
+			stations.push({
+				...fields("trade"),
+				meridian,
+				id,
+				name: "Meridian " + number,
+				localCarrierId: id,
+				parentId: primary.id,
+				orbit: { ...orbit },
+				type: "trade",
+				formId: "a",
+				spinRpm: 0,
+			});
+		}
+	}
 	return stations;
 }
 
@@ -1061,6 +1093,7 @@ export function placeBodies(
 	}
 	for (const station of contents.stations) {
 		const rel = positionOnOrbit(station.orbit, gameTime);
+		if (station.meridian) rel.x += station.meridian * MERIDIAN_OFFSET_KM;
 		const base = station.parentId ? at.get(station.parentId) : undefined;
 		placed.push({
 			id: station.id,

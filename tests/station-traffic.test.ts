@@ -76,7 +76,7 @@ describe("station Traffic roster", () => {
 	});
 
 	test("Traffic slots join the version-11 persistence Carrier namespace", () => {
-		expect(WORLD_GENERATOR_VERSION).toBe(11);
+		expect(WORLD_GENERATOR_VERSION).toBe(12);
 		const generated = [...enumerateCarriers(WORLD, 0)];
 		const traffic = generated.filter((carrier) =>
 			carrier.localCarrierId.includes("/traffic-"),

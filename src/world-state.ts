@@ -254,7 +254,7 @@ export const WORLD_SCHEMA_VERSION = 5;
  * exactly the set `carrierBaselineFingerprint` hashes, so the pinned
  * fingerprints in `world-state.test.ts` go red at the same moment.
  */
-export const WORLD_GENERATOR_VERSION = 11;
+export const WORLD_GENERATOR_VERSION = 12;
 
 /**
  * Generator 11 adds capability carriers without moving an older carrier.
@@ -286,7 +286,7 @@ export const WORLD_GENERATOR_VERSION = 11;
  */
 // glossary-ignore: slot
 export const LEGACY_WORLD_GENERATOR_VERSIONS: readonly number[] = [
-	10, 9, 8, 7, 6,
+	11, 10, 9, 8, 7, 6,
 ];
 
 export const GALAXY_COUNT = 8;
@@ -5047,12 +5047,7 @@ export function parseWorld(raw: unknown): WorldState {
 		fail(
 			`snapshot: worldGeneratorVersion ${savedGeneratorVersion} needs a migration`,
 		);
-	if (
-		(worldSchemaVersion === 3 &&
-			savedGeneratorVersion === WORLD_GENERATOR_VERSION) ||
-		(worldSchemaVersion !== 3 &&
-			savedGeneratorVersion !== WORLD_GENERATOR_VERSION)
-	)
+	if ((worldSchemaVersion === 3) !== savedGeneratorVersion <= 10)
 		fail("snapshot: incompatible schema and generator versions");
 	const { integrity: receivedIntegrity, ...receivedBody } = o;
 	if (worldSchemaVersion === 3) {

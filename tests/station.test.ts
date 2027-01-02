@@ -186,6 +186,10 @@ describe("the spin range (docking.md §4)", () => {
 			for (const station of contents.stations) {
 				// Node #491's outpost does not spin either; read off the geometry
 				// rather than off a type, so it cannot be counted as Coriolis.
+				if (station.meridian) {
+					expect(station.spinRpm).toBe(0);
+					continue;
+				}
 				if (!STATION_GEOMETRY[station.type].spins) {
 					// Exactly zero, not "small": the pad does not rotate at all, and a
 					// tiny non-zero value would read as a drift rather than as a rule.
@@ -384,7 +388,9 @@ describe("the generated fields are stable", () => {
 		// is the evidence its draws landed on its own stream. The count of what
 		// was set aside is pinned too, so the filter cannot hide a station of
 		// another type.
-		const all = stationFieldRows(baseline.worldSeed, baseline.galaxies);
+		const all = stationFieldRows(baseline.worldSeed, baseline.galaxies).filter(
+			(row) => !row.includes("station-meridian-"),
+		);
 		const now = all.filter(notOutpostRow);
 		expect(all.length - now.length).toBe(
 			outpostSystems(baseline.worldSeed, baseline.galaxies),

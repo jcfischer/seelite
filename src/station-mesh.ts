@@ -49,6 +49,7 @@
  * would buy nothing §7 rests identity on.
  */
 
+import { buildMeridian } from "./meridian-mesh";
 import {
 	PAD_CUE_PROUD_KM,
 	PAD_VENT_BANK_KM,
@@ -193,6 +194,7 @@ export function stationSilhouetteKm(
 /** What the renderer gets back: a root oriented to the aperture axis, and the
  *  part of it that spins. */
 export interface StationMesh {
+	meridian?: ReturnType<typeof buildMeridian>;
 	animate?: (time: number) => void;
 	/** Local **+Z is the aperture axis**, and the object is one core radius
 	 *  across — the caller aims this and scales it by `radiusKm × layerFactor`,
@@ -6927,13 +6929,18 @@ export function buildStationMesh(
 	station: StationPlan,
 	color: number,
 ): StationMesh {
-	return buildStationForm(
+	const built = buildStationForm(
 		station.type,
 		station.formId,
 		color,
 		station.berthSeed,
 		station.assemblySeed,
 	);
+	if (station.meridian) {
+		built.meridian = buildMeridian(station.meridian);
+		built.root.getObjectByName("km")!.add(built.meridian.root);
+	}
+	return built;
 }
 
 /**
@@ -6986,6 +6993,7 @@ export function updateStationVisuals(
 	quality: StationQuality,
 ): void {
 	mesh.animate?.(gameTime);
+	mesh.meridian?.update(gameTime, distanceKm, quality);
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);
 	if (level !== "outline") mesh.lateDetail?.request();

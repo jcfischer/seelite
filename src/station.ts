@@ -1,3 +1,4 @@
+import { type MeridianSide } from "./meridian";
 /**
  * What a station *is*, physically: its type, its dockable geometry, and the
  * rules its two seeded fields follow.
@@ -144,6 +145,7 @@ export type StationFormId = "a" | "b" | "c" | "d" | "e" | "f";
  * one per signature.
  */
 export interface StationPlan {
+	readonly meridian?: MeridianSide;
 	readonly type: StationType;
 	readonly formId: StationFormId;
 	readonly berthSeed: number;

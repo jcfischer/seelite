@@ -49,6 +49,13 @@
  * that would cross one is cut into the pieces around it (`cutAround`).
  */
 
+import {
+	MERIDIAN_CENTER_Z,
+	MERIDIAN_LENGTH_KM,
+	MERIDIAN_OFFSET_KM,
+	MERIDIAN_RADIUS_KM,
+	type MeridianSide,
+} from "./meridian";
 import type { Pose, Primitive, SolidMotion } from "./collision";
 import { type ApertureFrame, frameAtPhase, slotBasis } from "./docking";
 import type { StationFormId, StationPlan, StationType } from "./station";
@@ -1238,10 +1245,10 @@ function boundOf(p: ProxyPrimitive): GridBounds {
  * hole that row exists to prevent.
  */
 export function stationProxyOf(station: StationPlan): StationProxy {
-	const key = `${station.type}/${station.formId}:${station.berthSeed}:${station.assemblySeed}`;
+	const key = `${station.meridian ?? 0}/${station.type}/${station.formId}:${station.berthSeed}:${station.assemblySeed}`;
 	const cached = placedCache.get(key);
 	if (cached) return cached;
-	const proxy = stationProxy(
+	let proxy = stationProxy(
 		station.type,
 		station.formId,
 		station.berthSeed,
@@ -1251,6 +1258,11 @@ export function stationProxyOf(station: StationPlan): StationProxy {
 		throw new Error(`${station.type} form ${station.formId} has no proxy`);
 	// A handful of stations per system; a long session of jumps is bounded by
 	// dropping the lot rather than tracking recency.
+	if (station.meridian)
+		proxy = {
+			...proxy,
+			static: [...proxy.static, ...meridianSolids(station.meridian)],
+		};
 	if (placedCache.size >= PLACED_CACHE_LIMIT) placedCache.clear();
 	placedCache.set(key, proxy);
 	return proxy;
@@ -1574,4 +1586,49 @@ function metropolisProxy(seed: number) {
 		fixed,
 		wheels.map(wheelProxy),
 	);
+}
+
+function meridianSolids(side: MeridianSide) {
+	const boxes: ProxyBox[] = [];
+	function cylinder(radius: number, z: number, halfLength: number) {
+		for (let i = 0; i < 12; i++) {
+			const a = (i * Math.PI) / 12;
+			const x = Math.cos(a),
+				y = Math.sin(a);
+			boxes.push({
+				kind: "box",
+				cx: 0,
+				cy: 0,
+				cz: z,
+				hx: radius,
+				hy: radius * Math.tan(Math.PI / 24),
+				hz: halfLength,
+				axes: [
+					{ x, y, z: 0 },
+					{ x: -y, y: x, z: 0 },
+					{ x: 0, y: 0, z: 1 },
+				],
+			});
+		}
+	}
+	cylinder(
+		MERIDIAN_RADIUS_KM + 0.05,
+		MERIDIAN_CENTER_Z,
+		MERIDIAN_LENGTH_KM / 2 + 0.08,
+	);
+	for (const sign of [-1, 1]) {
+		const z = MERIDIAN_CENTER_Z + sign * 15.59;
+		cylinder(0.53, z, 0.43);
+		boxes.push({
+			kind: "box",
+			cx: (-side * MERIDIAN_OFFSET_KM) / 2,
+			cy: 0,
+			cz: z,
+			hx: MERIDIAN_OFFSET_KM / 2,
+			hy: 0.31,
+			hz: 0.16,
+		});
+	}
+	cylinder(0.45, MERIDIAN_CENTER_Z - 16.33, 0.37);
+	return boxes;
 }
