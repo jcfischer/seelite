@@ -133,6 +133,22 @@ describe("the charge warms the destination's stations and traffic (#1663)", () =
 		);
 	});
 
+	test("the warm-up bakes the destination's sky after the hauler bounds", () => {
+		inOrder(
+			methodBody("\\*chargeWarmSteps"),
+			"warmInboundBounds(",
+			"this.preparedSky = this.prepareDestinationSky(",
+		);
+	});
+
+	test("the arrival bake takes the prepared sky once", () => {
+		inOrder(
+			methodBody("bakeSky"),
+			"takeSky(this.preparedSky, sky)",
+			"this.preparedSky = null",
+		);
+	});
+
 	test("each frame steps it once, beside the arrival steps", () => {
 		const at = main.indexOf("private animate = () => {");
 		const frame = main.slice(at, at + 1200);
