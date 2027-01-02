@@ -16,75 +16,79 @@
  * below replaces the plate extrusion, the lathe, and the stock cylinder.
  */
 import * as THREE from "three";
-import { applyHullLivery } from "./hull-livery";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
+	type CockpitHullSource,
 	cockpitHullMeshes,
 	cockpitHullRays,
-	type CockpitHullSource,
 } from "./cockpit-hull-rays";
+import { bakeHullAO, isLampMaterial } from "./hull-ao";
+import { applyHullLivery } from "./hull-livery";
+import { EMISSIVE_CEILING } from "./light-rig";
 import {
 	AUTHORED_HULL_MODELS,
-	isAuthoredHullModel as isAfterBootHull,
 	type AuthoredHullModelId,
+	isAuthoredHullModel as isAfterBootHull,
 } from "./model-catalog";
-import { EMISSIVE_CEILING } from "./light-rig";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mutePaint } from "./surface";
 
 // Re-exported, not merely imported: `Ring` and `hullLoft` were this module's
 // own until #56 gave them a second caller, and every existing importer and test
 // reaches them through here.
 export {
-	type Ring,
 	hullLoft,
-	revolve,
 	RING_SEGMENTS,
+	type Ring,
+	revolve,
 	SUBDIVISIONS,
 } from "./loft";
+
+import { disposeSubtree, shared } from "./gpu-teardown";
 import {
-	type Ring,
+	HULL_IDS,
+	HULL_SPECS,
+	HULL_VARIANT_IDS,
+	type HullId,
+	type HullVariantId,
+} from "./hull";
+import { finishHullWork, runHullSlices } from "./hull-install-work";
+import {
 	hullLoft,
+	type Ring,
 	revolve,
 	scaleUVs,
 	setUvUnits,
 	uvUnitsOf,
 } from "./loft";
 import {
-	HULL_IDS,
-	HULL_VARIANT_IDS,
-	HULL_SPECS,
-	type HullId,
-	type HullVariantId,
-} from "./hull";
-import { disposeSubtree, shared } from "./gpu-teardown";
-import { finishHullWork, runHullSlices } from "./hull-install-work";
-import type { Vec3 } from "./vec3";
-import {
 	currentHullFinish,
 	hullFinishId,
 	plate,
 	plateUVs,
 } from "./ship-surface";
+import type { Vec3 } from "./vec3";
+
 export {
+	advanceAuthoredHabitat,
 	HABITABLE_HULLS,
 	SHIP_QUALITY,
-	advanceAuthoredHabitat,
 	setShipDetail,
 	updateShipVisuals,
 } from "./ship-detail";
-import {
-	type ShipDetailPlan,
-	type ShipLevels,
-	type ShipSurface,
-	adoptUndetailedShip,
-	buildShipDetails,
-} from "./ship-detail";
+
 import {
 	halfPixelKm,
 	levelErrorKm,
 	reducedLevelSteps,
 } from "./authored-levels";
 import type { DetailLevel } from "./detail-level";
+import {
+	adoptUndetailedShip,
+	buildShipDetails,
+	type ShipDetailPlan,
+	type ShipLevels,
+	type ShipSurface,
+} from "./ship-detail";
 
 export const SHIP_DESIGN_ROUND = 11;
 
@@ -2749,6 +2753,7 @@ function* prepareLongwallSteps(
 			.add(offset);
 		template.add(glow);
 	}
+	bakeHullAO(template, template);
 	// Placed by rays against 283k triangles, so once here rather than per
 	// clone: a Traffic miner arriving mid-flight must not pay for them.
 	addNavLights(template, yield* navLightPositionSteps(template));
@@ -2761,13 +2766,7 @@ function* prepareLongwallSteps(
 
 /** Is this a lamp — an emissive the detail band and the hull batch leave
  *  alone? One definition, read by both and by `tests/longwall-mesh.test.ts`. */
-export function isLampMaterial(material: THREE.Material): boolean {
-	return (
-		material instanceof THREE.MeshStandardMaterial &&
-		material.emissive.getHex() !== 0 &&
-		material.emissiveIntensity > 0
-	);
-}
+export { isLampMaterial };
 
 const materialsOf = (mesh: THREE.Mesh): THREE.Material[] =>
 	Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -7473,6 +7472,7 @@ function* buildAuthoredHullSteps(
 ): Generator<void, void> {
 	root.userData.authored = true;
 	const levels = builder(root, exhaust);
+	bakeHullAO(root, builder);
 	// After the model, for the reason the procedural branch gives: the
 	// lights are placed from the built hull's own box.
 	const known = authoredNavLights.get(builder);
@@ -7559,6 +7559,7 @@ export function buildShipMesh(
 				scaleUVs(part.geometry, scale, scale);
 		}
 	}
+	bakeHullAO(root, `${id}/${variant}/${hullFinishId()}`);
 	// Last, and it has to be: the lights are placed from the built hull's own
 	// bounding box, so they cannot be added before there is a hull to measure.
 	addNavLights(root);

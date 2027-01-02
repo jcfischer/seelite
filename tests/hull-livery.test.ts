@@ -3,7 +3,11 @@ import * as THREE from "three";
 import { COURIER_LEVEL_NAMES } from "../src/courier-hull";
 import { HULL_SPECS } from "../src/hull";
 import { applyHullLivery } from "../src/hull-livery";
-import { buildShipMesh, LONGWALL_LEVEL_NAMES } from "../src/ship-mesh";
+import {
+	buildShipMesh,
+	isLampMaterial,
+	LONGWALL_LEVEL_NAMES,
+} from "../src/ship-mesh";
 
 for (const [role, names, structure, panels] of [
 	["courier", COURIER_LEVEL_NAMES, 0x243948, 0x42788d],
@@ -26,13 +30,26 @@ for (const [role, names, structure, panels] of [
 						m.name,
 					)
 				) {
-					expect(m.onBeforeCompile).toBe(
-						THREE.Material.prototype.onBeforeCompile,
-					);
+					expect(m.userData.liverySplices).toBeUndefined();
+					if (
+						m instanceof THREE.MeshStandardMaterial &&
+						!m.transparent &&
+						!isLampMaterial(m)
+					) {
+						expect(m.customProgramCacheKey()).toBe(
+							THREE.Material.prototype.onBeforeCompile.toString() + "-hullAO",
+						);
+
+						expect(mesh.geometry.attributes.hullAO).toBeDefined();
+					} else {
+						expect(m.onBeforeCompile).toBe(
+							THREE.Material.prototype.onBeforeCompile,
+						);
+					}
 					untouched.add(m.name);
 					return;
 				}
-				expect(m.customProgramCacheKey()).toBe(`hull-livery-${role}`);
+				expect(m.customProgramCacheKey()).toBe(`hull-livery-${role}-hullAO`);
 				if (!paints.has(m.name)) paints.set(m.name, m);
 				expect(m).toBe(paints.get(m.name)!);
 				if (m.name === "dark-structure")
