@@ -355,6 +355,7 @@ export function buildMeridian(side: MeridianSide) {
 	root.position.z = MERIDIAN_CENTER_Z;
 	root.add(fixed, body);
 	return {
+		side,
 		root,
 		update(time: number, distance: number, quality: string) {
 			body.rotation.z = meridianPhase(side, time);

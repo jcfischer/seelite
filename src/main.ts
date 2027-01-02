@@ -139,6 +139,7 @@ import {
 	REFINERY_MODELS,
 	SHIPYARD_MODELS,
 } from "./model-catalog";
+import { MERIDIAN_CENTER_Z, MERIDIAN_OFFSET_KM } from "./meridian";
 import { ModelQueue } from "./model-queue";
 import { generateNebulae, nebulaView } from "./nebula";
 import {
@@ -7785,7 +7786,8 @@ class Game {
 			if (this.world.system !== system) return;
 			if (body.kind !== "station") continue;
 			const station = stationOf(system, body.id);
-			if (station.type !== type || station.formId !== form) continue;
+			if (station.meridian || station.type !== type || station.formId !== form)
+				continue;
 			const previous = this.stationVisuals.get(body.id);
 			// Built after the install (a home station, a later jump): already
 			// the authored model.
@@ -18971,7 +18973,14 @@ class Game {
 			// drawn at the new scale in the old place, for one frame, in front of
 			// the player.
 			const was = this.layers.get(body.id);
-			const distanceKm = Math.hypot(dx, dy, dz);
+			const meridian = this.stationVisuals.get(body.id)?.meridian;
+			const distanceKm = meridian
+				? Math.hypot(
+						dx - meridian.side * MERIDIAN_OFFSET_KM,
+						dy,
+						dz + MERIDIAN_CENTER_Z,
+					)
+				: Math.hypot(dx, dy, dz);
 			const massive = isMassive(body.kind);
 			const ring = body.appearance?.hasRings
 				? this.fieldPlans.find((plan) => plan.ring && plan.hostId === body.id)
@@ -19136,7 +19145,7 @@ class Game {
 				updateStationVisuals(
 					station,
 					this.world.gameTime,
-					distanceKm,
+					meridian ? Math.hypot(dx, dy, dz) : distanceKm,
 					this.settings.value.quality,
 				);
 				// Through the handle's own accessor, not a second copy of the same

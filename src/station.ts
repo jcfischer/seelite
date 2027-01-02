@@ -145,7 +145,7 @@ export type StationFormId = "a" | "b" | "c" | "d" | "e" | "f";
  * one per signature.
  */
 export interface StationPlan {
-	readonly meridian?: MeridianSide;
+	readonly meridian?: import("./meridian").MeridianSide;
 	readonly type: StationType;
 	readonly formId: StationFormId;
 	readonly berthSeed: number;

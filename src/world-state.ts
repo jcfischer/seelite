@@ -5047,7 +5047,8 @@ export function parseWorld(raw: unknown): WorldState {
 		fail(
 			`snapshot: worldGeneratorVersion ${savedGeneratorVersion} needs a migration`,
 		);
-	if ((worldSchemaVersion === 3) !== savedGeneratorVersion <= 10)
+	const legacyGenerator = savedGeneratorVersion <= 10;
+	if ((worldSchemaVersion === 3) !== legacyGenerator)
 		fail("snapshot: incompatible schema and generator versions");
 	const { integrity: receivedIntegrity, ...receivedBody } = o;
 	if (worldSchemaVersion === 3) {
