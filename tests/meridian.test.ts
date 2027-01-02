@@ -138,7 +138,7 @@ test("the flight collision sweep meets either rotating shell but leaves the medi
 		});
 		world.ship.vel = add(bodyVelocity(world.system, id, world.gameTime), nose);
 		const hits = [];
-		for (let i = 0; i < Math.ceil(0.4 / MAX_DT); i++) {
+		for (let i = 0; i < Math.ceil(7 / MAX_DT); i++) {
 			const t = world.gameTime;
 			const result = stepWorld(
 				world,
@@ -162,6 +162,10 @@ test("the flight collision sweep meets either rotating shell but leaves the medi
 			hits.push(...result.impacts);
 			if (hits.length) break;
 		}
+		if (!side)
+			expect(world.ship.pos.y - world.system.byId.get(id)!.pos.y).toBeLessThan(
+				-3.2,
+			);
 		expect(hits.map((h) => h.bodyId)).toEqual(side ? [id] : []);
 	}
 });
@@ -269,4 +273,35 @@ test("the axial slot stays lit from beyond the bay detail range on both quality 
 		}
 	}
 	mesh.dispose?.();
+});
+
+test("the pair reuses three texture sources and tears down each texture handle independently", () => {
+	const paint = {};
+	const pair = generateContents(host)
+		.stations.filter((s) => s.meridian)
+		.map((s) => buildStationMesh(s, 0xffffff, paint));
+	const [left, right] = pair.map((m) => {
+		const maps = new Set<import("three").Texture>();
+		m.meridian!.root.traverse((o) => {
+			if (o instanceof Mesh)
+				for (const t of [
+					o.material.map,
+					o.material.emissiveMap,
+					o.material.bumpMap,
+				])
+					if (t) maps.add(t);
+		});
+		return [...maps];
+	});
+	expect(left).toHaveLength(4);
+	expect(right).toHaveLength(4);
+	expect(
+		left.filter((a) => right.some((b) => a.source === b.source)),
+	).toHaveLength(3);
+	let disposed = 0;
+	for (const t of right) t.addEventListener("dispose", () => disposed++);
+	pair[0].dispose?.();
+	expect(disposed).toBe(0);
+	pair[1].dispose?.();
+	expect(disposed).toBe(4);
 });

@@ -1,4 +1,6 @@
 import {
+	MERIDIAN_HUB_RADIUS_KM,
+	MERIDIAN_BRIDGE_Z,
 	MERIDIAN_CENTER_Z,
 	MERIDIAN_LENGTH_KM,
 	MERIDIAN_OFFSET_KM,
@@ -36,8 +38,11 @@ export function meridianEnvelope(side: MeridianSide, plane: number) {
 	);
 	const aft = MERIDIAN_CENTER_Z - MERIDIAN_LENGTH_KM / 2;
 	const fore = MERIDIAN_CENTER_Z + MERIDIAN_LENGTH_KM / 2;
-	for (const z of [aft - 0.59, fore + 0.59]) {
-		cylinder(0.53, z, 0.43);
+	for (const z of [
+		MERIDIAN_CENTER_Z - MERIDIAN_BRIDGE_Z,
+		MERIDIAN_CENTER_Z + MERIDIAN_BRIDGE_Z,
+	]) {
+		cylinder(MERIDIAN_HUB_RADIUS_KM + 0.01, z, 0.43);
 		boxes.push({
 			kind: "box",
 			cx: (-side * MERIDIAN_OFFSET_KM) / 2,

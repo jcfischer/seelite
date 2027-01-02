@@ -36,6 +36,9 @@ spins. `docs/specs/collision.md` owns the law (#75, #302); #303 builds it.
 targetable identity rather than an event; "collision" names the system; one
 event is an impact.
 
+**Meridian**:
+Two counter-rotating habitats sharing one orbit. Each has a fixed axial trade aperture. The side determines the **Collision proxy**, including that habitat's half of the bridges. These visitor ports have an empty **Traffic roster**.
+
 **Collision proxy**:
 A station form's declared set of convex primitives that collision reads in
 place of the drawn mesh, with the aperture's opening left out. It is

@@ -49,7 +49,7 @@
  * would buy nothing §7 rests identity on.
  */
 
-import { buildMeridian } from "./meridian-mesh";
+import { buildMeridian, type MeridianPaint } from "./meridian-mesh";
 import {
 	PAD_CUE_PROUD_KM,
 	PAD_VENT_BANK_KM,
@@ -6929,9 +6929,10 @@ export function buildStationForm(
 export function buildStationMesh(
 	station: StationPlan,
 	color: number,
+	paint?: MeridianPaint,
 ): StationMesh {
 	if (station.meridian) {
-		const meridian = buildMeridian(station.meridian);
+		const meridian = buildMeridian(station.meridian, paint);
 		const fixtures: StationFixture[] = [];
 		const spinner = buildAperture(
 			"trade",

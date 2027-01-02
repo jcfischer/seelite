@@ -1,6 +1,6 @@
 # Meridian · node #1834
 
-The approved study is [#1104](https://github.com/jcfischer/seelite/issues/1104) at ea24616f. [PR #1841](https://github.com/jcfischer/seelite/pull/1841) carries the production evidence and review history. The private flight and matched views stay outside Git in seelite-looks/1834. Appearance sign-off belongs to the principal.
+The approved study is [#1104](https://github.com/jcfischer/seelite/issues/1104) at ea24616f. [PR #1841](https://github.com/jcfischer/seelite/pull/1841) carries the production evidence and review record. The private flight and matched views stay outside Git in seelite-looks/1834. Appearance sign-off belongs to the principal.
 
 ## Flight contract
 
@@ -10,7 +10,7 @@ Each 30 km drum rotates at 0.057174 rad/s around its own longitudinal axis, givi
 
 Use the open space between the cities to line up on either forward slot. The two aft hubs are closed. Both forward bays use the trade aperture, clearance and approach rules. Each destination owns its own market and half of the fixed bridges. The computer plans against both collision proxies. Contact belongs to the struck port. The conservative shell covers the rotating silhouette at every phase. Radial tests at half-degree intervals bound it between 3.0499 and 3.077 km. The hub proxy is cut around the standard trade interior and lane. Local traffic, staged large ships and inter-system haulers keep their original destinations.
 
-Generator 12 appends distinct carriers. Tests check pre-existing market identities and migration from generator 11. Older postcard recipes omit the new stations. The drums add no download, boot dependency or queue job. Standard bay fittings still follow the existing interior refresh. Each procedural assembly owns its geometry and textures and follows normal station teardown. A later installation of the authored trade model cannot replace a Meridian hub.
+Generator 12 appends distinct carriers. Tests check pre-existing market identities and migration from generator 11. Older postcard recipes omit the new stations. The drums add no download, boot dependency or queue job. Standard bay fittings still follow the existing interior refresh. Each procedural assembly owns its geometry and texture handles, sharing the drum, glazing and hub sources for one system and follows normal station teardown. A later installation of the authored trade model cannot replace a Meridian hub.
 
 ## Verification
 

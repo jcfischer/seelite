@@ -331,7 +331,7 @@ function hashId(id: string): number {
 export function makeSystem(
 	record: SystemRecord,
 	gameTime: number,
-	postcardGenerator = 12,
+	postcardGenerator = Infinity,
 ): System {
 	const contents = generateContents(record);
 	if (postcardGenerator < 12)

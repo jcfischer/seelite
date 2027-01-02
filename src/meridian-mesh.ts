@@ -2,6 +2,9 @@ import { STATION_GEOMETRY } from "./station";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
+	MERIDIAN_HUB_RADIUS_KM,
+	MERIDIAN_HUB_Z,
+	MERIDIAN_BRIDGE_Z,
 	MERIDIAN_CENTER_Z,
 	MERIDIAN_LENGTH_KM,
 	MERIDIAN_OFFSET_KM,
@@ -27,10 +30,8 @@ function batch(group: T.Group) {
 		group.add(mesh);
 	}
 }
-export function buildMeridian(side: MeridianSide) {
-	const n = side === -1 ? 0 : 1;
-	const fixed = new T.Group();
-	const tau = 2 * Math.PI;
+const tau = 2 * Math.PI;
+function meridianMaterials() {
 	let seed = 1104;
 	function rand() {
 		seed = (seed * 16807) % 2147483647;
@@ -122,57 +123,6 @@ export function buildMeridian(side: MeridianSide) {
 	skin.name = "meridian-shell";
 	skin.emissiveMap = glazing;
 	skin.emissive.setScalar(1.3);
-	const steel = new T.MeshStandardMaterial({
-			color: 0x526374,
-			metalness: 0.47,
-			roughness: 0.54,
-		}),
-		chalk = new T.MeshStandardMaterial({ color: 0xbfc4c7 }),
-		oxide = new T.MeshStandardMaterial({ color: 0xe26121 }),
-		dark = new T.MeshStandardMaterial({ color: 0x172332 }),
-		lamp = new T.MeshBasicMaterial({ color: 0xffda86 }),
-		blue = new T.MeshBasicMaterial({ color: 0x77ffff });
-	const unit = new T.BoxGeometry();
-	function mesh(
-		parent: T.Group,
-		geo: T.BufferGeometry,
-		mat: T.Material,
-		pos: XYZ,
-	) {
-		const m = new T.Mesh(geo, mat);
-		parent.add(m);
-		m.position.set(...pos);
-		return m;
-	}
-	function box(parent: T.Group, mat: T.Material, pos: XYZ, size: XYZ) {
-		const m = mesh(parent, unit, mat, pos);
-		m.scale.set(...size);
-		return m;
-	}
-	function tube(
-		parent: T.Group,
-		mat: T.Material,
-		r: number,
-		z: number,
-		len: number,
-	) {
-		const m = mesh(parent, new T.CylinderGeometry(r, r, len, 128), mat, [
-			0,
-			0,
-			z,
-		]);
-		m.rotation.x = Math.PI / 2;
-		return m;
-	}
-	function ring(
-		parent: T.Group,
-		mat: T.Material,
-		r: number,
-		z: number,
-		width: number,
-	) {
-		mesh(parent, new T.TorusGeometry(r, width, 4, 80), mat, [0, 0, z]);
-	}
 	function cap(id: string) {
 		return surface(
 			texture(2048, 2048, (c) => {
@@ -227,6 +177,74 @@ export function buildMeridian(side: MeridianSide) {
 		0.00035,
 	);
 
+	const capSeed = seed;
+	return (side: MeridianSide) => {
+		seed = capSeed;
+		const shell = skin.clone();
+		shell.map = shell.bumpMap = skin.map!.clone();
+		shell.emissiveMap = glazing.clone();
+		const panels = plates.clone();
+		panels.map = panels.bumpMap = plates.map!.clone();
+		return { skin: shell, plates: panels, end: cap(side === -1 ? "01" : "02") };
+	};
+}
+export interface MeridianPaint {
+	make?: ReturnType<typeof meridianMaterials>;
+}
+export function buildMeridian(side: MeridianSide, paint: MeridianPaint = {}) {
+	const { skin, plates, end } = (paint.make ??= meridianMaterials())(side);
+	const fixed = new T.Group();
+	const steel = new T.MeshStandardMaterial({
+			color: 0x526374,
+			metalness: 0.47,
+			roughness: 0.54,
+		}),
+		chalk = new T.MeshStandardMaterial({ color: 0xbfc4c7 }),
+		oxide = new T.MeshStandardMaterial({ color: 0xe26121 }),
+		dark = new T.MeshStandardMaterial({ color: 0x172332 }),
+		lamp = new T.MeshBasicMaterial({ color: 0xffda86 }),
+		blue = new T.MeshBasicMaterial({ color: 0x77ffff });
+	const unit = new T.BoxGeometry();
+	function mesh(
+		parent: T.Group,
+		geo: T.BufferGeometry,
+		mat: T.Material,
+		pos: XYZ,
+	) {
+		const m = new T.Mesh(geo, mat);
+		parent.add(m);
+		m.position.set(...pos);
+		return m;
+	}
+	function box(parent: T.Group, mat: T.Material, pos: XYZ, size: XYZ) {
+		const m = mesh(parent, unit, mat, pos);
+		m.scale.set(...size);
+		return m;
+	}
+	function tube(
+		parent: T.Group,
+		mat: T.Material,
+		r: number,
+		z: number,
+		len: number,
+	) {
+		const m = mesh(parent, new T.CylinderGeometry(r, r, len, 128), mat, [
+			0,
+			0,
+			z,
+		]);
+		m.rotation.x = Math.PI / 2;
+		return m;
+	}
+	function ring(
+		parent: T.Group,
+		mat: T.Material,
+		r: number,
+		z: number,
+		width: number,
+	) {
+		mesh(parent, new T.TorusGeometry(r, width, 4, 80), mat, [0, 0, z]);
+	}
 	const body = new T.Group();
 	tube(body, skin, MERIDIAN_RADIUS_KM, 0, MERIDIAN_LENGTH_KM);
 	for (let z = -15; z <= 15; z += 1.5) {
@@ -234,7 +252,7 @@ export function buildMeridian(side: MeridianSide) {
 		ring(body, chalk, 3.02, z, 0.028);
 		if (z % 6 === 0) ring(body, oxide, 3.013, z + 0.07, 0.038);
 	}
-	const end = cap("0" + (n + 1));
+
 	for (let s of [-1, 1]) {
 		const face = new T.Group();
 		body.add(face);
@@ -253,10 +271,13 @@ export function buildMeridian(side: MeridianSide) {
 		}
 		tube(face, dark, 0.72, 15.12, 0.22);
 		ring(face, oxide, 0.65, 15.232, 0.035);
+		buildHub(s, face.rotation.y);
+	}
+	function buildHub(s: number, rotation: number) {
 		const hub = new T.Group();
-		hub.rotation.y = face.rotation.y;
+		hub.rotation.y = rotation;
 		fixed.add(hub);
-		tube(hub, plates, 0.52, 15.58, 0.75);
+		tube(hub, plates, MERIDIAN_HUB_RADIUS_KM, MERIDIAN_HUB_Z, 0.75);
 
 		const plane = STATION_GEOMETRY.trade.aperturePlaneKm - MERIDIAN_CENTER_Z;
 		if (s < 0) tube(hub, dark, 0.41, 16.23, 0.62);
@@ -321,33 +342,35 @@ export function buildMeridian(side: MeridianSide) {
 		ring(hub, chalk, 0.4, faceZ, 0.014);
 		ring(hub, oxide, 0.257, faceZ, 0.021);
 	}
-	function rod(a: XYZ, b: XYZ, mat: T.Material, width: number) {
-		const v = new T.Vector3(...a),
-			w = new T.Vector3(...b);
-		const m = box(fixed, mat, v.clone().lerp(w, 0.5).toArray(), [
-			width,
-			width,
-			v.distanceTo(w),
-		]);
-		m.lookAt(w);
-	}
-	for (let s of [-1, 1]) {
-		for (let q of [-1, 1]) {
-			const z = 15.59 * s + 0.126 * q;
-			for (let p of [-1, 1]) {
-				const y = 0.29 * p;
-				rod([0, y, z], [-side * MERIDIAN_OFFSET_KM, y, z], chalk, 0.032);
-				for (let j = 0; j < 13; j++) {
-					const step = (-side * MERIDIAN_OFFSET_KM) / 13;
-					const x = j * step;
-					rod([x, y, z], [x + step, 0, z], steel, 0.021);
-					rod([x, y, z], [x + step, y, z - 0.252 * q], steel, 0.013);
+	buildBridges();
+	function buildBridges() {
+		function rod(a: XYZ, b: XYZ, mat: T.Material, width: number) {
+			const v = new T.Vector3(...a),
+				w = new T.Vector3(...b);
+			const m = box(fixed, mat, v.clone().lerp(w, 0.5).toArray(), [
+				width,
+				width,
+				v.distanceTo(w),
+			]);
+			m.lookAt(w);
+		}
+		for (let s of [-1, 1]) {
+			for (let q of [-1, 1]) {
+				const z = MERIDIAN_BRIDGE_Z * s + 0.126 * q;
+				for (let p of [-1, 1]) {
+					const y = 0.29 * p;
+					rod([0, y, z], [-side * MERIDIAN_OFFSET_KM, y, z], chalk, 0.032);
+					for (let j = 0; j < 13; j++) {
+						const step = (-side * MERIDIAN_OFFSET_KM) / 13;
+						const x = j * step;
+						rod([x, y, z], [x + step, 0, z], steel, 0.021);
+						rod([x, y, z], [x + step, y, z - 0.252 * q], steel, 0.013);
+					}
 				}
+				rod([0, 0, z], [-side * MERIDIAN_OFFSET_KM, 0, z], oxide, 0.057);
 			}
-			rod([0, 0, z], [-side * MERIDIAN_OFFSET_KM, 0, z], oxide, 0.057);
 		}
 	}
-
 	batch(body);
 	batch(fixed);
 	body.name = "meridian-rotor";

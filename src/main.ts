@@ -6009,6 +6009,7 @@ class Game {
 	}
 
 	private buildBodies() {
+		const meridianPaint = {};
 		// One unit sphere, shared by every body, sized per body with `mesh.scale`.
 		//
 		// Not a memory saving — it is what makes the handoff a scale assignment
@@ -6048,7 +6049,7 @@ class Game {
 				// berth with no pad under it. **And its own form** (node #717): the // glossary-ignore: pad
 				// system picked it from the role's pool, and the sim's proxy reads the
 				// same field, so what is drawn is what is solid.
-				const built = buildStationMesh(station, body.color);
+				const built = buildStationMesh(station, body.color, meridianPaint);
 				mesh = built.root;
 				// **E10's other half.** `station-mesh.ts` built the shields as
 				// geometry and supplied no pixels, because that module is
@@ -18974,6 +18975,7 @@ class Game {
 			// drawn at the new scale in the old place, for one frame, in front of
 			// the player.
 			const was = this.layers.get(body.id);
+			const centreKm = Math.hypot(dx, dy, dz);
 			const meridian = this.stationVisuals.get(body.id)?.meridian;
 			const distanceKm = meridian
 				? Math.hypot(
@@ -18981,7 +18983,7 @@ class Game {
 						dy,
 						dz + MERIDIAN_CENTER_Z,
 					)
-				: Math.hypot(dx, dy, dz);
+				: centreKm;
 			const massive = isMassive(body.kind);
 			const ring = body.appearance?.hasRings
 				? this.fieldPlans.find((plan) => plan.ring && plan.hostId === body.id)
@@ -19146,7 +19148,7 @@ class Game {
 				updateStationVisuals(
 					station,
 					this.world.gameTime,
-					meridian ? Math.hypot(dx, dy, dz) : distanceKm,
+					centreKm,
 					this.settings.value.quality,
 				);
 				// Through the handle's own accessor, not a second copy of the same

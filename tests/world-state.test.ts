@@ -71,8 +71,7 @@ function legacyWorldFixture(raw: unknown): any {
 	const { integrity, ...body } = o;
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 }
-const preMeridian = (c: GeneratedCarrier) =>
-	!c.localCarrierId.startsWith("station-meridian-");
+import { preMeridian } from "./helpers/pre-meridian";
 const WORLD = 0x5ee11e;
 const VERSION_11_BASELINE_FINGERPRINTS = [
 	3184663648, 3983124722, 918239107, 2449049888, 233068355, 396838080,
