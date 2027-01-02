@@ -3,14 +3,22 @@ import { generateContents } from "../../src/system";
 import { buildHaulerPlans } from "../../src/inter-system-traffic";
 import { flyFreighter, type FreighterLeg } from "../../src/freighter-voyages";
 import type { TrafficActor } from "../../src/station-traffic";
-import { legVoyage } from "../../src/freight-plan";
+import { legVoyage, type FreightVoyage } from "../../src/freight-plan";
 import { dispatchFreight } from "../../src/load-freight";
 import { projectSystemTrafficAuthority } from "../../src/station-route";
 import {
 	reserveMissingShipment,
 	advanceTo,
 	newWorld,
+	type WorldState,
 } from "../../src/world-state";
+
+export function marketSeedDeficits(world: WorldState, voyage: FreightVoyage) {
+	return {
+		[voyage.from]: { goods: { Machinery: 2 }, updatedAt: world.gameTime / 60 },
+		[voyage.to]: { goods: { Machinery: 10 }, updatedAt: world.gameTime / 60 },
+	};
+}
 
 export function finishedRoute(
 	record: SystemRecord,

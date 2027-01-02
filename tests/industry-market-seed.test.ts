@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
-import { readDeficit, recordTrade } from "../src/deficits";
+import { readDeficit } from "../src/deficits";
 import { freightSnapshot, planFreight } from "../src/freight-plan";
 import { generateGalaxy } from "../src/galaxy";
 import { dispatchFreight, LIVE_INDUSTRY } from "../src/load-freight";
@@ -19,7 +19,7 @@ import {
 } from "../src/world-state";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { chooseShipment } from "../src/late-departure";
-import { freightVoyage } from "./helpers/freight-voyage";
+import { freightVoyage, marketSeedDeficits } from "./helpers/freight-voyage";
 import { gameWith } from "./lib/game-methods";
 import { unloadFreight } from "../src/unload-freight";
 import { industrialJourney } from "../scripts/lib/industrial-journey";
@@ -78,22 +78,7 @@ function consoleAt(
 function marked() {
 	const f = freightVoyage();
 	const world = structuredClone(f.before);
-	world.galaxies[0].deficits = recordTrade({}, f.voyage.from, {
-		goodName: "Machinery",
-		units: 2,
-		gameTimeMin: world.gameTime / 60,
-		holdT: 20,
-	});
-	world.galaxies[0].deficits = recordTrade(
-		world.galaxies[0].deficits,
-		f.voyage.to,
-		{
-			goodName: "Machinery",
-			units: 10,
-			gameTimeMin: world.gameTime / 60,
-			holdT: 20,
-		},
-	);
+	world.galaxies[0].deficits = marketSeedDeficits(world, f.voyage);
 	return { ...f, world: parseWorld(serializeWorld(world)) };
 }
 

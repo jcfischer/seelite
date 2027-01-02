@@ -44,16 +44,16 @@ import { yardCommerceEnvelope } from "../../src/holdings";
 import { hullReachFrom } from "../../src/hull-reach";
 import { rungsOf } from "../../src/ladder";
 import { marketStationOf } from "../../src/market";
-import { freightVoyage } from "../../tests/helpers/freight-voyage";
+import {
+	freightVoyage,
+	marketSeedDeficits,
+} from "../../tests/helpers/freight-voyage";
 
 export function marketSeedCheckpoint() {
 	const { before, voyage } = freightVoyage();
 	const world = structuredClone(before);
 	world.gameTime -= 120;
-	world.galaxies[0].deficits = {
-		[voyage.from]: { goods: { Machinery: 2 }, updatedAt: world.gameTime / 60 },
-		[voyage.to]: { goods: { Machinery: 10 }, updatedAt: world.gameTime / 60 },
-	};
+	world.galaxies[0].deficits = marketSeedDeficits(world, voyage);
 	const commander = newCommanderRecord("courier", {
 		systemIndex: 2,
 		firstDay: "guided",

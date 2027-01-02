@@ -25,6 +25,8 @@ import {
 } from "../src/world-state";
 
 const reload = (w: WorldState) => parseWorld(serializeWorld(w));
+const INPUT_DEMAND_T = 63;
+
 export function supplyChain(policy: IndustryPolicy = REFINERY_POLICY) {
 	const galaxy = generateGalaxy(47, 0);
 	const record = galaxy.systems[59];
@@ -140,7 +142,7 @@ export function supplyChain(policy: IndustryPolicy = REFINERY_POLICY) {
 		).world;
 	const initial = advanceTo(newWorld(47), input.voyage.departureAtS);
 	initial.galaxies[0].deficits[source] = {
-		goods: { Machinery: 63 },
+		goods: { Machinery: INPUT_DEMAND_T },
 		updatedAt: initial.gameTime / 60,
 	};
 	const start = sail(initial, input);
@@ -263,7 +265,7 @@ export function supplyStepReport() {
 	};
 	return {
 		fixtureVersion: 2,
-		inputDemandT: 63,
+		inputDemandT: INPUT_DEMAND_T,
 		fixture:
 			"seed 47 / galaxy 0 / system 59 / trade freighter 1 voyage 1 to refinery freighter 1 voyage 3",
 		machineryT,
