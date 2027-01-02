@@ -50,12 +50,9 @@ describe("node #110 — fixed station-name streams", () => {
 			const slots = stationNames(record.seed, record.name);
 			for (const station of contents.stations) {
 				stations++;
+				const port = station.meridian === -1 ? "Meridian 01" : "Meridian 02";
 				expect(station.name).toBe(
-					station.meridian
-						? station.meridian === -1
-							? "Meridian 01"
-							: "Meridian 02"
-						: slots[station.type],
+					station.meridian ? port : slots[station.type],
 				);
 			}
 		});
