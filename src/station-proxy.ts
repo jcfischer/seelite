@@ -1597,7 +1597,7 @@ export function approachProxy(station: StationPlan): StationProxy {
 	if (cached) return cached;
 	const sibling = meridianSolids(side === 1 ? -1 : 1).map((box) => ({
 		...box,
-		cx: box.cx - 2 * side * MERIDIAN_OFFSET_KM,
+		cx: box.cx - side * MERIDIAN_OFFSET_KM * 2,
 	}));
 	const proxy = proxyOf([], [...stationProxyOf(station).static, ...sibling]);
 	meridianApproaches.set(side, proxy);

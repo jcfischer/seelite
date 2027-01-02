@@ -48,6 +48,7 @@ test("the sibling bridge reaches the midpoint from the far side and the approach
 	for (const port of ports) {
 		const own = stationProxyOf(port);
 		const pair = approachProxy(port);
+		ttexpect(pair.spinning).toEqual([]);
 		expect(pair.static).toHaveLength(2 * own.static.length);
 		expect(approachProxy(port)).toBe(pair);
 		expect(

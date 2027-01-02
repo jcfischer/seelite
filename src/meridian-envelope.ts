@@ -34,8 +34,9 @@ export function meridianEnvelope(side: MeridianSide, plane: number) {
 		MERIDIAN_CENTER_Z,
 		MERIDIAN_LENGTH_KM / 2 + 0.08,
 	);
-	for (const sign of [-1, 1]) {
-		const z = MERIDIAN_CENTER_Z + sign * 15.59;
+	const aft = MERIDIAN_CENTER_Z - MERIDIAN_LENGTH_KM / 2;
+	const fore = MERIDIAN_CENTER_Z + MERIDIAN_LENGTH_KM / 2;
+	for (const z of [aft - 0.59, fore + 0.59]) {
 		cylinder(0.53, z, 0.43);
 		boxes.push({
 			kind: "box",
@@ -47,9 +48,8 @@ export function meridianEnvelope(side: MeridianSide, plane: number) {
 			hz: 0.16,
 		});
 	}
-	cylinder(0.45, MERIDIAN_CENTER_Z - 16.33, 0.37);
-	for (const sign of [-1, 1])
-		cylinder(0.72, MERIDIAN_CENTER_Z + sign * 15.15, 0.12);
+	cylinder(0.45, aft - 1.33, 0.37);
+	for (const z of [aft - 0.15, fore + 0.15]) cylinder(0.72, z, 0.12);
 	const rim = plane + 0.025;
 	const hub = Array.from({ length: 12 }, (_, i) => {
 		const x0 = -0.444 + i * 0.074;
