@@ -1,4 +1,6 @@
-import { loadavg } from "node:os";
+import { appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpus, loadavg } from "node:os";
 import { createServer } from "vite";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
@@ -15,13 +17,26 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 
-const seed = 47,
-	system = 2,
-	frames = 120,
-	port = 5286;
+const frames = 240;
+const pairs = 6;
+const port = 5286;
 const origin = "http://127.0.0.1:" + port;
-async function block(browser, refineries) {
-	const active = refineries > 0;
+
+function summary(samples) {
+	if (!samples.length || samples.some((x) => !Number.isFinite(x) || x < 0))
+		throw Error("invalid timing samples");
+	const sorted = samples.toSorted((a, b) => a - b);
+	return {
+		count: samples.length,
+		p50Ms: sorted[Math.ceil(sorted.length * 0.5) - 1],
+		p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1],
+		maxMs: sorted.at(-1),
+		overReference: samples.filter((x) => x > NAV_FRAME_BUDGET_MS).length,
+		overLate: samples.filter((x) => x > LATE_FRAME_MS).length,
+	};
+}
+
+async function block(browser, { refineries, replay, pair, fixture }) {
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 		deviceScaleFactor: 2,
@@ -34,8 +49,8 @@ async function block(browser, refineries) {
 	await page.bringToFront();
 	await page.goto(
 		gameUrl(origin, {
-			seed,
-			system,
+			seed: fixture.seed,
+			system: fixture.system,
 			"no-save": true,
 			"models-full": true,
 			voices: "formant",
@@ -50,165 +65,231 @@ async function block(browser, refineries) {
 		undefined,
 		{ timeout: 180000 },
 	);
-	const result = await page.evaluate(
-		async ({ active, frames, refineries }) => {
-			const { freightVoyage } = await import(
-				"/tests/helpers/freight-voyage.ts"
-			);
-			const { dispatchFreight } = await import("/src/load-freight.ts");
+	const prepared = await page.evaluate(
+		async ({ fixture }) => {
+			const { parseWorld } = await import("/src/world-state.ts");
 			const { advanceSystem } = await import("/src/sim.ts");
-			const f = freightVoyage(1);
+			const { LIVE_INDUSTRY } = await import("/src/load-freight.ts");
 			const g = window.__seelite;
 			if (
-				g.world.seed !== f.before.seed ||
-				g.world.system.record.index !== f.record.index
+				g.world.seed !== fixture.seed ||
+				g.world.system.record.index !== fixture.system
 			)
 				throw Error("wrong industry frame system");
 			g.settings.set("quality", "high");
 			g.settings.set("antialias", 0);
-			g.industryPolicy = active
-				? { freight: true, manufacture: true, recovery: true }
-				: undefined;
-			g.world.gameTime = f.before.gameTime;
-			advanceSystem(g.world.system, g.world.gameTime);
+			g.industryPolicy = LIVE_INDUSTRY;
+			g.commerceWorld = parseWorld(fixture.expected);
+			g.world.gameTime = fixture.target;
+			advanceSystem(g.world.system, fixture.target);
 			g.clearTrafficPresentation();
 			g.trafficSystemIndex = -1;
-			g.commerceWorld = active
-				? dispatchFreight(f.before, f.galaxy, g.industryPolicy, [f.voyage])
-						.world
-				: f.before;
 			g.updateTrafficAuthority();
+			if (!g.restoreDockedAt(fixture.station))
+				throw Error("could not dock for trade sample");
+			g.stationConsoleTab = "Market";
+			g.setHeadLook("forward");
+			const stamps = [];
+			for (let i = 0; i < 120; i++)
+				stamps.push(
+					await new Promise((resolve) => requestAnimationFrame(resolve)),
+				);
+			if (!g.dockedStationContext() || !g.stationConsoleState()?.market?.length)
+				throw Error("no live docked quote before sample");
+			return { warmIntervals: stamps.slice(1).map((at, i) => at - stamps[i]) };
+		},
+		{ fixture },
+	);
+	const loadBefore = loadavg();
+	const result = await page.evaluate(
+		async ({ frames, refineries, replay, fixture }) => {
+			const { advanceSystem } = await import("/src/sim.ts");
+			const { parseWorld, advanceWorldSteps, serializeWorld } = await import(
+				"/src/world-state.ts"
+			);
+			const g = window.__seelite;
+			const start = parseWorld(fixture.start),
+				expected = parseWorld(fixture.expected);
+			const target = fixture.target;
+			const expectedBytes = JSON.stringify(serializeWorld(expected));
 			const tick = () =>
-				new Promise((r) => requestAnimationFrame(() => r(performance.now())));
-			for (let i = 0; i < 60; i++) await tick();
-			const from = g.world.gameTime,
-				drawn = g.frames;
-			const samples = [];
-			let last = await tick();
-			for (let i = 0; i < frames; i++) {
-				const now = await tick();
-				samples.push(now - last);
-				last = now;
-			}
-			const loads = g.commerceWorld.galaxies[0].freight?.loads ?? [];
-			if (
-				active !== loads.some((l) => l.carrier === f.voyage.key) ||
-				!(g.frames - drawn >= frames && g.world.gameTime > from)
-			)
-				throw Error("inactive frame sample");
-			const to = g.world.gameTime,
-				drawCount = g.frames - drawn;
-			async function measureCatchup() {
-				const { advanceTo, serializeWorld } = await import(
-					"/src/world-state.ts"
-				);
-				const { unloadFreight } = await import("/src/unload-freight.ts");
-				const start = unloadFreight(
-					advanceTo(
-						dispatchFreight(f.before, f.galaxy, g.industryPolicy, [f.voyage])
-							.world,
-						f.leg.completedAtS,
+				new Promise((resolve) =>
+					requestAnimationFrame((stamp) =>
+						resolve({ stamp, at: performance.now() }),
 					),
-					f.record,
-					[{ route: f.route, instance: 0 }],
 				);
-				const { generateContents } = await import("/src/system.ts");
-				const { carrierKey } = await import("/src/carrier-key.ts");
-				const { scheduleRefining } = await import("/src/refinery-output.ts");
-				const freight = start.galaxies[0].freight;
-				const activeCount = () =>
-					Object.values(freight.stations).filter((s) => s.refining).length;
-				for (const record of f.galaxy.systems) {
-					if (activeCount() === refineries) break;
-					const port = generateContents(record).stations.find(
-						(s) => s.type === "refinery",
-					);
-					if (port)
-						scheduleRefining(
-							freight,
-							carrierKey(record.index, port.localCarrierId),
-							start.gameTime,
-						);
+			const advance = g.advanceShipmentClock.bind(g),
+				traffic = g.updateTrafficAuthority.bind(g);
+			const prototype = Object.getPrototypeOf(advanceWorldSteps(start, target)),
+				next = prototype.next;
+			const steps = [],
+				calls = [],
+				intervals = [],
+				callbackIntervals = [],
+				frameCalls = [];
+			let settled, resumedMs, tradingReadyMs, readyFrame;
+			const failures = [];
+			let stepCount = 0,
+				callOffset = 0;
+			let previous = await tick();
+			const began = previous.at,
+				drawn = g.frames;
+			prototype.next = function (...args) {
+				const before = performance.now();
+				const value = next.apply(this, args);
+				steps.push({ ms: performance.now() - before, done: !!value.done });
+				stepCount++;
+				return value;
+			};
+			g.advanceShipmentClock = (...args) => {
+				const complete = advance(...args);
+				if (complete && !settled) settled = g.commerceWorld;
+				return complete;
+			};
+			g.updateTrafficAuthority = () => {
+				const before = performance.now(),
+					count = stepCount;
+				const ready = traffic();
+				calls.push({
+					ms: performance.now() - before,
+					steps: stepCount - count,
+					ready,
+					frame: g.frames,
+				});
+				return ready;
+			};
+			g.commerceWorld = replay ? start : expected;
+			g.world.gameTime = target;
+			advanceSystem(g.world.system, target);
+			try {
+				for (let i = 0; i < frames; i++) {
+					const now = await tick();
+					intervals.push(now.stamp - previous.stamp);
+					callbackIntervals.push(now.at - previous.at);
+					frameCalls.push(calls.slice(callOffset));
+					callOffset = calls.length;
+					previous = now;
+					if (g.freightPending()) {
+						if (
+							g.world.gameTime !== target ||
+							g.dockedStationContext() !== null
+						)
+							throw Error("stale quote or moving replay target");
+					} else if (settled && tradingReadyMs === undefined) {
+						const context = g.dockedStationContext();
+						if (!context || !g.stationConsoleState()?.market?.length)
+							throw Error("no quote after replay");
+						tradingReadyMs = performance.now() - began;
+						readyFrame = i;
+					}
+					if (g.world.gameTime > target && resumedMs === undefined)
+						resumedMs = now.at - began;
 				}
-				if (activeCount() !== refineries) throw Error("missing refinery");
-				const target = start.gameTime + 30 * 86400;
-				const advance = g.advanceShipmentClock.bind(g);
-				const traffic = g.updateTrafficAuthority.bind(g);
-				let settled,
-					ready = false;
-				const slices = [],
-					intervals = [];
-				let previous = await tick();
-				const began = previous;
-				g.advanceShipmentClock = (...args) => {
-					const complete = advance(...args);
-					if (complete) settled ??= g.commerceWorld;
-					return complete;
-				};
-				g.updateTrafficAuthority = () => {
-					const before = performance.now();
-					ready = traffic();
-					slices.push(performance.now() - before);
-					return ready;
-				};
-				g.commerceWorld = start;
-				g.world.gameTime = target;
-				advanceSystem(g.world.system, target);
-				while (!ready) {
-					const next = await tick();
-					intervals.push(next - previous);
-					previous = next;
-					if (!ready && (g.world.gameTime !== target || !g.freightPending()))
-						throw Error("stale quote or moving replay target");
-					if (intervals.length > 2000) throw Error("refinery replay stalled");
-				}
-				if (!settled || slices.length < 2 || g.world.gameTime <= target)
-					throw Error("no live replay or clock failed to resume");
-				const expected = advanceTo(start, target);
-				const actual = settled;
-				const equivalent =
-					JSON.stringify(serializeWorld(actual)) ===
-					JSON.stringify(serializeWorld(expected));
-				if (!equivalent) throw Error("refinery replay diverged");
-				return {
-					refineries,
-					slices,
-					intervals,
-					wallMs: previous - began,
-					equivalent,
-				};
+			} catch (error) {
+				failures.push(String(error));
+			} finally {
+				delete prototype.next;
+				g.advanceShipmentClock = advance;
+				g.updateTrafficAuthority = traffic;
 			}
+			if (
+				!settled ||
+				resumedMs === undefined ||
+				tradingReadyMs === undefined ||
+				g.frames - drawn < frames
+			)
+				failures.push("replay did not complete and resume in sample window");
+			if (settled && JSON.stringify(serializeWorld(settled)) !== expectedBytes)
+				failures.push("refinery replay diverged");
+			if (
+				replay &&
+				steps.filter((s) => !s.done).length !== refineries * 30 * 48
+			)
+				failures.push("missing replay work");
 			return {
-				catchup: active ? await measureCatchup() : undefined,
-				from,
-				to,
-				drawn: drawCount,
-				samples,
-				loads: loads.length,
+				seed: g.world.seed,
+				system: fixture.system,
+				target,
+				days: 30,
+				intervals,
+				callbackIntervals,
+				frameCalls,
+				calls,
+				steps,
+				tradingReadyMs,
+				resumedMs,
+				readyFrame,
+				equivalent:
+					!!settled &&
+					JSON.stringify(serializeWorld(settled)) === expectedBytes,
+				failures,
+				drawn: g.frames - drawn,
 				renderScale: g.settings.value.renderScale,
+				crossOriginIsolated: globalThis.crossOriginIsolated,
+				dock: g.dock.stationId,
 			};
 		},
-		{ active, frames, refineries },
+		{ frames, refineries, replay, fixture },
 	);
+	const loadAfter = loadavg();
 	await page.close();
-	if (
-		t.failures ||
-		errors.length ||
-		result.samples.length !== frames ||
-		result.samples.some((x) => !Number.isFinite(x) || x <= 0)
-	)
-		throw Error("invalid frame block " + errors.join(", "));
-	const xs = result.samples.slice().sort((a, b) => a - b);
+	if (t.failures || errors.length || result.intervals.length !== frames)
+		result.failures.push("invalid frame block " + errors.join(", "));
+	if (result.readyFrame + 1 >= frames)
+		result.failures.push("missing final replay interval");
+	const production = result.steps.filter((s) => !s.done);
 	return {
-		active,
+		pair,
+		refineries,
+		arm: replay ? "replay" : "control",
 		renderer,
-		load: loadavg(),
+		loadBefore,
+		loadAfter,
+		errors: errors.length,
+		shaderFailures: t.failures,
+		...prepared,
 		...result,
-		meanMs: xs.reduce((a, b) => a + b) / frames,
-		p95Ms: xs[Math.ceil(frames * 0.95) - 1],
-		late: xs.filter((x) => x > LATE_FRAME_MS).length,
+		frame: summary(result.intervals),
+		callback: summary(result.callbackIntervals),
+		warmFrame: summary(prepared.warmIntervals),
+		work: summary(result.calls.map((s) => s.ms)),
+		step: production.length ? summary(production.map((s) => s.ms)) : null,
+		finalStep: result.steps.filter((s) => s.done),
+		overruns: result.intervals.flatMap((ms, index) =>
+			ms > NAV_FRAME_BUDGET_MS
+				? [
+						{
+							index,
+							ms,
+							calls: result.frameCalls[index - 1] ?? [],
+							setup: index === 0,
+						},
+					]
+				: [],
+		),
+		callbackOverruns: result.callbackIntervals.flatMap((ms, index) =>
+			ms > NAV_FRAME_BUDGET_MS
+				? [{ index, ms, calls: result.frameCalls[index] }]
+				: [],
+		),
 	};
 }
+const fixtures = Object.fromEntries(
+	[1, 4].map((count) => {
+		const source =
+			'import { refineryFrameWorld } from "./tests/helpers/refinery-frame-world.ts"; import { advanceTo, serializeWorld } from "./src/world-state.ts"; const {world,record,target}=refineryFrameWorld(' +
+			count +
+			'); console.log(JSON.stringify({seed:world.seed,system:record.index,station:record.index+":station-refinery",target,start:serializeWorld(world),expected:serializeWorld(advanceTo(world,target))}));';
+		return [
+			count,
+			JSON.parse(execFileSync("bun", ["-e", source], { encoding: "utf8" })),
+		];
+	}),
+);
+const rawLog =
+	process.env.INDUSTRY_FRAME_LOG ??
+	"/tmp/seelite-industry-frames-" + process.pid + ".jsonl";
+console.error("raw blocks: " + rawLog);
 const release = await holdProbeLockOrExit("industry frames");
 let server, browser;
 try {
@@ -226,16 +307,81 @@ try {
 	await guardedOrigin(origin);
 	browser = await launchChromium({ headless: false });
 	const blocks = [];
-	for (const refineries of [0, 1, 4, 0])
-		blocks.push(await block(browser, refineries));
+	for (let pair = 0; pair < pairs; pair++) {
+		for (const refineries of pair % 2 ? [4, 1] : [1, 4]) {
+			for (const replay of pair % 2 ? [true, false] : [false, true]) {
+				const result = await block(browser, {
+					refineries,
+					replay,
+					pair,
+					fixture: fixtures[refineries],
+				});
+				blocks.push(result);
+				appendFileSync(rawLog, JSON.stringify(result) + "\n");
+				if (result.failures.length)
+					throw Error(result.failures.join("; ") + "; raw block: " + rawLog);
+				console.error(
+					JSON.stringify({
+						refineries,
+						pair,
+						arm: result.arm,
+						frame: result.frame,
+						tradingReadyMs: result.tradingReadyMs,
+						load: result.loadAfter,
+					}),
+				);
+			}
+		}
+	}
 	console.log(
 		JSON.stringify({
-			version: 1,
-			seed,
-			system,
+			version: 2,
+			revision: execFileSync("git", ["rev-parse", "HEAD"], {
+				encoding: "utf8",
+			}).trim(),
+			hardware: cpus()[0].model,
+			cpus: cpus().length,
 			frames,
+			pairs,
 			referenceMs: NAV_FRAME_BUDGET_MS,
 			lateMs: LATE_FRAME_MS,
+			comparisons: [1, 4].map((refineries) => {
+				const selected = blocks.filter((b) => b.refineries === refineries);
+				const arms = ["control", "replay"].map((arm) => {
+					const rows = selected.filter((b) => b.arm === arm);
+					return {
+						arm,
+						frame: summary(rows.flatMap((b) => b.intervals)),
+						tradingReady: summary(rows.map((b) => b.tradingReadyMs)),
+					};
+				});
+				return {
+					refineries,
+					arms,
+					pairs: Array.from({ length: pairs }, (_, pair) => {
+						const control = selected.find(
+							(b) => b.pair === pair && b.arm === "control",
+						);
+						const replay = selected.find(
+							(b) => b.pair === pair && b.arm === "replay",
+						);
+						return {
+							pair,
+							extraOverReference:
+								replay.frame.overReference - control.frame.overReference,
+							extraOverLate: replay.frame.overLate - control.frame.overLate,
+							p95DeltaMs: replay.frame.p95Ms - control.frame.p95Ms,
+							replayPhase: summary(
+								replay.intervals.slice(1, replay.readyFrame + 2),
+							),
+							controlPhase: summary(
+								control.intervals.slice(1, replay.readyFrame + 2),
+							),
+							tradingDelayMs: replay.tradingReadyMs - control.tradingReadyMs,
+						};
+					}),
+				};
+			}),
 			blocks,
 		}),
 	);
