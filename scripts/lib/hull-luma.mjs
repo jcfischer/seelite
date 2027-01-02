@@ -112,8 +112,8 @@
  * courier's exterior materials and `z = 8 m` turquoise service band in code
  * without altering `src/models/courier-hull.glb`, so `modelSha256` alone no
  * longer names the painted subject. `paintSha256` hashes the stock player
- * hull's non-emissive `MeshStandardMaterial`s and their compiled
- * standard-shader sources in both `readHullSubject` and
+ * hull's meshes that draw a non-emissive `MeshStandardMaterial`, each with
+ * that material's values and compiled standard-shader sources, in both `readHullSubject` and
  * `tests/light-rig.test.ts`: a re-encoded GLB or a code-side livery change
  * fails `tests/light-rig.test.ts` by name in the headless tier, and a page
  * drawing anything else fails the probe's subject row before either band row
@@ -155,7 +155,7 @@ export const HULL_LUMA_CALIBRATION = Object.freeze({
 		modelSha256:
 			"da5018a56d79e1e754a833dda7011e490ccdb1f4273cfbc09929871ee6a8a441",
 		paintSha256:
-			"295483ec64490203e86b6215bb376cd8e141403106f7ade3db779c501100c3c0",
+			"ecaf4aa6eef2efe4a5ce628c9797525a0627e188ae0c78a5519f5a29c9e296d8",
 	}),
 	ref: "node-1544",
 	peak: 233.92,
@@ -372,38 +372,52 @@ export const HULL_LUMA_FLOORS = Object.freeze(
 );
 
 /**
- * Every painted standard material on a hull root, sorted by name, with its
- * compiled standard-shader sources so a code-side livery or shader splice
- * moves the subject key alongside a GLB change.
+ * One record per mesh slot drawn with a painted standard material, sorted: the
+ * mesh's name and size and the slot's ranges, so a material moved to other
+ * geometry moves the subject key, then the material's values and compiled
+ * standard-shader sources.
  */
 export function paintedHullRecords(root, standardShader) {
-	const seen = new Set();
+	const compiled = new Map();
+	const compile = (material) => {
+		const cached = compiled.get(material);
+		if (cached) return cached;
+		const shader = {
+			vertexShader: standardShader.vertexShader,
+			fragmentShader: standardShader.fragmentShader,
+			uniforms: {},
+		};
+		const splices = material.userData?.liverySplices;
+		const saved = splices ? { ...splices } : undefined;
+		material.onBeforeCompile(shader, null);
+		if (splices && saved) {
+			for (const key of Object.keys(splices)) delete splices[key];
+			Object.assign(splices, saved);
+		}
+		compiled.set(material, shader);
+		return shader;
+	};
 	const records = [];
 	root?.traverse((object) => {
 		if (!object.isMesh) return;
 		const materials = Array.isArray(object.material)
 			? object.material
 			: [object.material];
-		for (const material of materials) {
-			if (!material?.isMeshStandardMaterial || seen.has(material)) continue;
-			seen.add(material);
+		materials.forEach((material, slot) => {
+			if (!material?.isMeshStandardMaterial) return;
 			const painted =
 				(material.emissive?.getHex?.() ?? 0) === 0 ||
 				(material.emissiveIntensity ?? 0) === 0;
-			if (!painted) continue;
-			const shader = {
-				vertexShader: standardShader.vertexShader,
-				fragmentShader: standardShader.fragmentShader,
-				uniforms: {},
-			};
-			const splices = material.userData?.liverySplices;
-			const saved = splices ? { ...splices } : undefined;
-			material.onBeforeCompile(shader, null);
-			if (splices && saved) {
-				for (const key of Object.keys(splices)) delete splices[key];
-				Object.assign(splices, saved);
-			}
+			if (!painted) return;
+			const shader = compile(material);
 			records.push([
+				object.name,
+				object.geometry.attributes.position?.count ?? 0,
+				object.geometry.index?.count ?? 0,
+				object.geometry.groups
+					.filter((group) => group.materialIndex === slot)
+					.map((group) => `${group.start}+${group.count}`)
+					.join(","),
 				material.name,
 				material.color.getHexString(),
 				Number(material.roughness).toFixed(6),
@@ -412,11 +426,12 @@ export function paintedHullRecords(root, standardShader) {
 				shader.vertexShader,
 				shader.fragmentShader,
 			]);
-		}
+		});
 	});
-	return records.sort((a, b) =>
-		JSON.stringify(a).localeCompare(JSON.stringify(b)),
-	);
+	return records
+		.map((record) => [JSON.stringify(record), record])
+		.sort(([a], [b]) => Number(a > b) - Number(a < b))
+		.map(([, record]) => record);
 }
 
 /**

@@ -269,80 +269,138 @@ describe("the painted-hull luma calibration", () => {
 		);
 	});
 
-	test("a code-side livery or material change moves paintSha256 without touching the GLB", async () => {
-		const root = baselineShip();
-		const baseline = await paintedHullSha256(root, THREE.ShaderLib.standard);
-		const materials = new Set<THREE.MeshStandardMaterial>();
+	const meshesOf = (root: THREE.Object3D) => {
+		const meshes: THREE.Mesh[] = [];
 		root.traverse((o) => {
-			const mesh = o as THREE.Mesh;
-			if (!mesh.isMesh) return;
-			for (const m of (Array.isArray(mesh.material)
-				? mesh.material
-				: [mesh.material]) as THREE.MeshStandardMaterial[])
-				if (m.isMeshStandardMaterial) materials.add(m);
+			if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
 		});
-		const structure = [...materials].find((m) => m.name === "dark-structure")!;
-		const cloneWith = (
-			targetName: string,
-			mutate: (copy: THREE.MeshStandardMaterial) => void,
-		) => {
-			const group = new THREE.Group();
-			for (const m of materials) {
-				const copy = m.clone();
-				copy.onBeforeCompile = m.onBeforeCompile;
-				copy.userData = {
-					...m.userData,
-					...(m.userData.liverySplices
-						? { liverySplices: { ...m.userData.liverySplices } }
-						: {}),
-				};
-				if (m.name === targetName) mutate(copy);
-				group.add(new THREE.Mesh(new THREE.BufferGeometry(), copy));
-			}
-			return group;
+		return meshes;
+	};
+
+	const materialsOf = (mesh: THREE.Mesh) =>
+		(Array.isArray(mesh.material)
+			? mesh.material
+			: [mesh.material]) as THREE.MeshStandardMaterial[];
+
+	const remapped = (
+		root: THREE.Object3D,
+		pick: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial,
+	) => {
+		const clone = root.clone(true);
+		for (const mesh of meshesOf(clone))
+			mesh.material = Array.isArray(mesh.material)
+				? mesh.material.map((m) => pick(m as THREE.MeshStandardMaterial))
+				: pick(mesh.material as THREE.MeshStandardMaterial);
+		return clone;
+	};
+
+	const named = (root: THREE.Object3D, name: string) => {
+		const found = meshesOf(root)
+			.flatMap(materialsOf)
+			.find((m) => m.name === name);
+		expect(found, name).toBeDefined();
+		return found!;
+	};
+
+	const withMutated = (
+		root: THREE.Object3D,
+		targetName: string,
+		mutate: (copy: THREE.MeshStandardMaterial) => void,
+	) => {
+		const target = named(root, targetName);
+		const copy = target.clone();
+		copy.onBeforeCompile = target.onBeforeCompile;
+		copy.userData = {
+			...target.userData,
+			...(target.userData.liverySplices
+				? { liverySplices: { ...target.userData.liverySplices } }
+				: {}),
 		};
-		expect(
-			await paintedHullSha256(
-				cloneWith("dark-structure", () => {}),
-				THREE.ShaderLib.standard,
-			),
-		).toBe(baseline);
-		const untouchedSplices = { ...(structure.userData.liverySplices ?? {}) };
+		mutate(copy);
+		return remapped(root, (m) => (m === target ? copy : m));
+	};
+
+	test("hashing leaves the livery splice log as it found it", async () => {
+		const root = baselineShip();
+		const structure = named(root, "dark-structure");
+		const untouched = { ...(structure.userData.liverySplices ?? {}) };
 		await paintedHullSha256(root, THREE.ShaderLib.standard);
-		expect(structure.userData.liverySplices ?? {}).toEqual(untouchedSplices);
-		for (const mutate of [
-			(m: THREE.MeshStandardMaterial) => m.color.setHex(0x697579),
-			(m: THREE.MeshStandardMaterial) => {
+		expect(structure.userData.liverySplices ?? {}).toEqual(untouched);
+	});
+
+	test.each<[string, (m: THREE.MeshStandardMaterial) => void]>([
+		["colour", (m) => m.color.setHex(0x697579)],
+		[
+			"roughness",
+			(m) => {
 				m.roughness = 0.4;
 			},
-			(m: THREE.MeshStandardMaterial) => {
+		],
+		[
+			"metalness",
+			(m) => {
 				m.metalness = 0.35;
 			},
-			(m: THREE.MeshStandardMaterial) => {
+		],
+		[
+			"environment intensity",
+			(m) => {
 				m.envMapIntensity = 0.5;
 			},
-			(m: THREE.MeshStandardMaterial) => {
+		],
+		[
+			"shader splice",
+			(m) => {
 				m.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
 			},
-		]) {
-			const changed = await paintedHullSha256(
-				cloneWith("dark-structure", mutate),
-				THREE.ShaderLib.standard,
-			);
-			expect(changed).not.toBe(baseline);
-			expect(
-				isCalibratedHullSubject({
-					...HULL_LUMA_CALIBRATION.subject,
-					paintSha256: changed,
-				}),
-			).toBe(false);
-		}
+		],
+	])("a code-side %s change moves paintSha256", async (_, mutate) => {
+		const root = baselineShip();
+		const baseline = await paintedHullSha256(root, THREE.ShaderLib.standard);
 		expect(
 			await paintedHullSha256(
-				cloneWith("amber-lamp", (m) => m.color.setHex(0x123456)),
+				withMutated(root, "dark-structure", () => {}),
 				THREE.ShaderLib.standard,
 			),
 		).toBe(baseline);
+		const changed = await paintedHullSha256(
+			withMutated(root, "dark-structure", mutate),
+			THREE.ShaderLib.standard,
+		);
+		expect(changed).not.toBe(baseline);
+		expect(
+			isCalibratedHullSubject({
+				...HULL_LUMA_CALIBRATION.subject,
+				paintSha256: changed,
+			}),
+		).toBe(false);
+	});
+
+	test("two painted materials swapping meshes moves paintSha256", async () => {
+		const root = baselineShip();
+		const dark = named(root, "dark-structure");
+		const pale = meshesOf(root)
+			.flatMap(materialsOf)
+			.find((m) => m.name.startsWith("pale-steel"))!;
+		expect(pale).toBeDefined();
+		const other = new Map([
+			[dark, pale],
+			[pale, dark],
+		]);
+		const swapped = remapped(root, (m) => other.get(m) ?? m);
+		expect(await paintedHullSha256(swapped, THREE.ShaderLib.standard)).not.toBe(
+			await paintedHullSha256(root, THREE.ShaderLib.standard),
+		);
+	});
+
+	test("an emissive material's colour is not part of paintSha256", async () => {
+		const root = baselineShip();
+		expect(
+			await paintedHullSha256(
+				withMutated(root, "amber-lamp", (m) => m.color.setHex(0x123456)),
+				THREE.ShaderLib.standard,
+			),
+		).toBe(await paintedHullSha256(root, THREE.ShaderLib.standard));
 	});
 
 	test("no finish preset paints the authored courier, which is why the finish is not in the key", () => {
