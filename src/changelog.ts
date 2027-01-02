@@ -30,13 +30,28 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2027-01-02",
-		text: "The station screen no longer blinks out for a moment while you're docked.",
-		node: 1807,
+		text: "You can now tell the rescue pod, cargo and flight recorder apart as you approach a wreck.",
+		node: 1832,
 	},
 	{
 		date: "2027-01-02",
-		text: "You can now tell the rescue pod, cargo and flight recorder apart as you approach a wreck.",
-		node: 1832,
+		text: "You can see soot around the engines and streaks trailing back from the vents.",
+		node: 1835,
+	},
+	{
+		date: "2027-01-02",
+		text: "Your Courier or Explorer now carries a three-digit number and amber stripes on its engine housings.",
+		node: 1831,
+	},
+	{
+		date: "2027-01-02",
+		node: 1830,
+		text: "In chase view, you can see shadows where the engines meet the hull.",
+	},
+	{
+		date: "2027-01-02",
+		text: "The station screen no longer blinks out for a moment while you're docked.",
+		node: 1807,
 	},
 	{
 		date: "2027-01-01",

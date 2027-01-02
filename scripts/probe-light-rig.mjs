@@ -491,6 +491,9 @@ const down = framings
 	? await frameAndMeasure(page, framings.dim, skies)
 	: missing;
 const arms = [up, down];
+await page.evaluate(async () =>
+	(await import("/src/hull-ao.ts")).hullAOReady(),
+);
 const hull = await measureHullChase(page, HULL_SAMPLES);
 const hullSubject = await readHullSubject(page);
 
