@@ -71,7 +71,7 @@ await page.addInitScript(() => {
 await page.goto(URL, { waitUntil: "load" });
 await bootedGame(page, 90000);
 
-const result = await page.evaluate(async () => {
+const { readings: result, tookPrepared } = await page.evaluate(async () => {
 	const g = window.__seelite;
 	const frames = async (n) => {
 		for (let i = 0; i < n; i++)
@@ -122,6 +122,27 @@ const result = await page.evaluate(async () => {
 		await settled();
 		read("jump");
 	}
+	const bakeSky = g.bakeSky;
+	let prepared = null;
+	let tookPrepared = false;
+	g.bakeSky = (sky) => {
+		prepared = g.preparedSky?.image.data ?? null;
+		bakeSky.call(g, sky);
+		tookPrepared =
+			prepared !== null && g.environmentSource.image.data === prepared;
+	};
+	g.nextHop = () => others[5];
+	if (!g.chargeJump()) throw new Error(`no charge: ${g.jumpNotice}`);
+	const arrival = performance.now() + 60000;
+	while (g.world.system.record.index !== others[5].index) {
+		if (performance.now() > arrival)
+			throw new Error("the charged jump never arrived");
+		await frames(1);
+	}
+	await settled();
+	delete g.nextHop;
+	g.bakeSky = bakeSky;
+	read("charged jump");
 	g.performJump(others[3]);
 	const deadline = performance.now() + 30000;
 	while (!g.nebulaPending) {
@@ -152,7 +173,7 @@ const result = await page.evaluate(async () => {
 	g.performJump(others[4]);
 	await settled();
 	read("jump after the restore");
-	return readings;
+	return { readings, tookPrepared };
 });
 await browser.close();
 
@@ -165,6 +186,11 @@ for (const way of ways) {
 		readings.map((r) => `${r.cubes} cubes, ${r.buffers} buffers`).join("; "),
 	);
 }
+check(
+	"the charged jump arrives under the sky prepared during its charge",
+	tookPrepared,
+	String(tookPrepared),
+);
 check(
 	"every reading is of a finished nebula, drawn without a WebGL error",
 	result.every((r) => r.nebula && r.shown && r.lit && r.error === 0),

@@ -23,6 +23,10 @@ Evidence is in `seelite-looks/1823/`.
 | After a first and a second restored context | 1, 1 | 1, 1 |
 | A jump after the restore | 2 | 1 |
 
+These jumps skip the charge. Node #1663 then began to prepare the next sky during
+the charge, so the probe now also makes one charged jump. It arrives under the
+prepared sky and holds 1 cube. That row was not run without the fix.
+
 Each cube has six depth buffers, and they follow the same numbers. A change of
 quality alone never added a cube: it keeps the sky it has. A restored context did
 not add one either, because the old cubes went with the lost context. So this
