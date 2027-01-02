@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { cpus, loadavg } from "node:os";
 import { createServer } from "vite";
@@ -11,6 +11,8 @@ import { assertPlayersRenderer } from "./lib/players-renderer.mjs";
 import { holdProbeLockOrExit } from "./lib/probe-lock.mjs";
 import {
 	bootedGame,
+	FRAMING_TOLERANCE,
+	FRAMING_TOLERANCE_DEG,
 	guardedOrigin,
 	installViewPlacement,
 	launchChromium,
@@ -36,7 +38,10 @@ function summary(samples) {
 	};
 }
 
-async function block(browser, { refineries, replay, pair, fixture }) {
+async function block(
+	browser,
+	{ refineries, replay, pair, fixture, scene, profile = false },
+) {
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 		deviceScaleFactor: 2,
@@ -66,7 +71,7 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 		{ timeout: 180000 },
 	);
 	const prepared = await page.evaluate(
-		async ({ fixture }) => {
+		async ({ fixture, scene }) => {
 			const { parseWorld } = await import("/src/world-state.ts");
 			const { advanceSystem } = await import("/src/sim.ts");
 			const { LIVE_INDUSTRY } = await import("/src/load-freight.ts");
@@ -85,8 +90,28 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 			g.clearTrafficPresentation();
 			g.trafficSystemIndex = -1;
 			g.updateTrafficAuthority();
-			if (!g.restoreDockedAt(fixture.station))
+			if (scene === "docked" && !g.restoreDockedAt(fixture.station))
 				throw Error("could not dock for trade sample");
+			let framing;
+			if (scene === "flight") {
+				const station = g.world.system.byId.get("station-refinery");
+				const snap = g.dockingSnapshot(station.id);
+				g.clockHeld = true;
+				try {
+					framing = await window.__viewAlongAxis(
+						station.id,
+						snap.planeKm + station.radiusKm * 8,
+						{ comoving: true },
+					);
+				} finally {
+					g.clockHeld = false;
+				}
+			}
+			const pose = {
+				pos: { ...g.world.ship.pos },
+				vel: { ...g.world.ship.vel },
+				orientation: g.orientation.toArray(),
+			};
 			g.stationConsoleTab = "Market";
 			g.setHeadLook("forward");
 			const stamps = [];
@@ -94,16 +119,36 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 				stamps.push(
 					await new Promise((resolve) => requestAnimationFrame(resolve)),
 				);
-			if (!g.dockedStationContext() || !g.stationConsoleState()?.market?.length)
+			if (
+				scene === "docked" &&
+				(!g.dockedStationContext() || !g.stationConsoleState()?.market?.length)
+			)
 				throw Error("no live docked quote before sample");
-			return { warmIntervals: stamps.slice(1).map((at, i) => at - stamps[i]) };
+			return {
+				pose,
+				framing,
+				warmIntervals: stamps.slice(1).map((at, i) => at - stamps[i]),
+			};
 		},
-		{ fixture },
+		{ fixture, scene },
 	);
+	if (
+		scene === "flight" &&
+		(Math.abs(prepared.framing.actualKm / prepared.framing.askedKm - 1) >
+			FRAMING_TOLERANCE ||
+			prepared.framing.offAxisDeg > FRAMING_TOLERANCE_DEG)
+	)
+		throw Error("flight framing drifted");
 	const loadBefore = loadavg();
+	let profiler;
+	if (profile) {
+		profiler = await page.context().newCDPSession(page);
+		await profiler.send("Profiler.enable");
+		await profiler.send("Profiler.start");
+	}
 	const result = await page.evaluate(
-		async ({ frames, refineries, replay, fixture }) => {
-			const { advanceSystem } = await import("/src/sim.ts");
+		async ({ frames, refineries, replay, fixture, scene, pose }) => {
+			const { advanceSystem, markShipPlaced } = await import("/src/sim.ts");
 			const { parseWorld, advanceWorldSteps, serializeWorld } = await import(
 				"/src/world-state.ts"
 			);
@@ -127,7 +172,7 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 				intervals = [],
 				callbackIntervals = [],
 				frameCalls = [];
-			let settled, resumedMs, tradingReadyMs, readyFrame;
+			let settled, resumedMs, tradingReadyMs, authorityReadyMs, readyFrame;
 			const failures = [];
 			let stepCount = 0,
 				callOffset = 0;
@@ -161,6 +206,12 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 			g.commerceWorld = replay ? start : expected;
 			g.world.gameTime = target;
 			advanceSystem(g.world.system, target);
+			if (scene === "flight") {
+				g.world.ship.pos = { ...pose.pos };
+				g.world.ship.vel = { ...pose.vel };
+				g.orientation.fromArray(pose.orientation);
+				markShipPlaced(g.world);
+			}
 			try {
 				for (let i = 0; i < frames; i++) {
 					const now = await tick();
@@ -175,11 +226,15 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 							g.dockedStationContext() !== null
 						)
 							throw Error("stale quote or moving replay target");
-					} else if (settled && tradingReadyMs === undefined) {
+					} else if (settled && authorityReadyMs === undefined) {
 						const context = g.dockedStationContext();
-						if (!context || !g.stationConsoleState()?.market?.length)
+						if (
+							scene === "docked" &&
+							(!context || !g.stationConsoleState()?.market?.length)
+						)
 							throw Error("no quote after replay");
-						tradingReadyMs = performance.now() - began;
+						authorityReadyMs = performance.now() - began;
+						if (scene === "docked") tradingReadyMs = authorityReadyMs;
 						readyFrame = i;
 					}
 					if (g.world.gameTime > target && resumedMs === undefined)
@@ -195,8 +250,9 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 			if (
 				!settled ||
 				resumedMs === undefined ||
-				tradingReadyMs === undefined ||
-				g.frames - drawn < frames
+				authorityReadyMs === undefined ||
+				(scene === "flight" && g.frames - drawn < frames) ||
+				calls.length < frames
 			)
 				failures.push("replay did not complete and resume in sample window");
 			if (settled && JSON.stringify(serializeWorld(settled)) !== expectedBytes)
@@ -206,6 +262,20 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 				steps.filter((s) => !s.done).length !== refineries * 30 * 48
 			)
 				failures.push("missing replay work");
+			if (g.dead || (scene === "flight" && g.dock.stationId !== null))
+				failures.push("flight fixture is not alive and flying");
+			const position = g.world.ship.pos;
+			const nearest = g.world.system.bodies
+				.map((body) => ({
+					id: body.id,
+					surfaceKm:
+						Math.hypot(
+							position.x - body.pos.x,
+							position.y - body.pos.y,
+							position.z - body.pos.z,
+						) - body.radiusKm,
+				}))
+				.sort((a, b) => a.surfaceKm - b.surfaceKm)[0];
 			return {
 				seed: g.world.seed,
 				system: fixture.system,
@@ -217,6 +287,7 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 				calls,
 				steps,
 				tradingReadyMs,
+				authorityReadyMs,
 				resumedMs,
 				readyFrame,
 				equivalent:
@@ -224,14 +295,24 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 					JSON.stringify(serializeWorld(settled)) === expectedBytes,
 				failures,
 				drawn: g.frames - drawn,
+				alive: !g.dead,
+				view: g.view,
+				nearest,
+				lastPassDrawCalls: g.renderer.info.render.calls,
 				renderScale: g.settings.value.renderScale,
 				crossOriginIsolated: globalThis.crossOriginIsolated,
 				dock: g.dock.stationId,
 			};
 		},
-		{ frames, refineries, replay, fixture },
+		{ frames, refineries, replay, fixture, scene, pose: prepared.pose },
 	);
 	const loadAfter = loadavg();
+	if (profiler) {
+		const { profile: cpuProfile } = await profiler.send("Profiler.stop");
+		writeFileSync(rawLog + ".cpuprofile", JSON.stringify(cpuProfile));
+		await profiler.detach();
+		await page.screenshot({ path: rawLog + ".png" });
+	}
 	await page.close();
 	if (t.failures || errors.length || result.intervals.length !== frames)
 		result.failures.push("invalid frame block " + errors.join(", "));
@@ -240,6 +321,7 @@ async function block(browser, { refineries, replay, pair, fixture }) {
 	const production = result.steps.filter((s) => !s.done);
 	return {
 		pair,
+		scene,
 		refineries,
 		arm: replay ? "replay" : "control",
 		renderer,
@@ -306,30 +388,46 @@ try {
 	await server.listen();
 	await guardedOrigin(origin);
 	browser = await launchChromium({ headless: false });
+	const diagnostic = await block(browser, {
+		refineries: 4,
+		replay: true,
+		pair: -1,
+		fixture: fixtures[4],
+		profile: true,
+		scene: "flight",
+	});
+	appendFileSync(rawLog + ".diagnostic", JSON.stringify(diagnostic) + "\n");
+	if (diagnostic.failures.length) throw Error(diagnostic.failures.join("; "));
 	const blocks = [];
 	for (let pair = 0; pair < pairs; pair++) {
-		for (const refineries of pair % 2 ? [4, 1] : [1, 4]) {
-			for (const replay of pair % 2 ? [true, false] : [false, true]) {
-				const result = await block(browser, {
-					refineries,
-					replay,
-					pair,
-					fixture: fixtures[refineries],
-				});
-				blocks.push(result);
-				appendFileSync(rawLog, JSON.stringify(result) + "\n");
-				if (result.failures.length)
-					throw Error(result.failures.join("; ") + "; raw block: " + rawLog);
-				console.error(
-					JSON.stringify({
+		for (const scene of pair % 2
+			? ["docked", "flight"]
+			: ["flight", "docked"]) {
+			for (const refineries of pair % 2 ? [4, 1] : [1, 4]) {
+				for (const replay of pair % 2 ? [true, false] : [false, true]) {
+					const result = await block(browser, {
 						refineries,
+						replay,
 						pair,
-						arm: result.arm,
-						frame: result.frame,
-						tradingReadyMs: result.tradingReadyMs,
-						load: result.loadAfter,
-					}),
-				);
+						fixture: fixtures[refineries],
+						scene,
+					});
+					blocks.push(result);
+					appendFileSync(rawLog, JSON.stringify(result) + "\n");
+					if (result.failures.length)
+						throw Error(result.failures.join("; ") + "; raw block: " + rawLog);
+					console.error(
+						JSON.stringify({
+							refineries,
+							scene,
+							pair,
+							arm: result.arm,
+							frame: result.frame,
+							tradingReadyMs: result.tradingReadyMs,
+							load: result.loadAfter,
+						}),
+					);
+				}
 			}
 		}
 	}
@@ -345,43 +443,53 @@ try {
 			pairs,
 			referenceMs: NAV_FRAME_BUDGET_MS,
 			lateMs: LATE_FRAME_MS,
-			comparisons: [1, 4].map((refineries) => {
-				const selected = blocks.filter((b) => b.refineries === refineries);
-				const arms = ["control", "replay"].map((arm) => {
-					const rows = selected.filter((b) => b.arm === arm);
-					return {
-						arm,
-						frame: summary(rows.flatMap((b) => b.intervals)),
-						tradingReady: summary(rows.map((b) => b.tradingReadyMs)),
-					};
-				});
-				return {
-					refineries,
-					arms,
-					pairs: Array.from({ length: pairs }, (_, pair) => {
-						const control = selected.find(
-							(b) => b.pair === pair && b.arm === "control",
-						);
-						const replay = selected.find(
-							(b) => b.pair === pair && b.arm === "replay",
-						);
+			comparisons: ["flight", "docked"].flatMap((scene) =>
+				[1, 4].map((refineries) => {
+					const selected = blocks.filter(
+						(b) => b.refineries === refineries && b.scene === scene,
+					);
+					const arms = ["control", "replay"].map((arm) => {
+						const rows = selected.filter((b) => b.arm === arm);
 						return {
-							pair,
-							extraOverReference:
-								replay.frame.overReference - control.frame.overReference,
-							extraOverLate: replay.frame.overLate - control.frame.overLate,
-							p95DeltaMs: replay.frame.p95Ms - control.frame.p95Ms,
-							replayPhase: summary(
-								replay.intervals.slice(1, replay.readyFrame + 2),
-							),
-							controlPhase: summary(
-								control.intervals.slice(1, replay.readyFrame + 2),
-							),
-							tradingDelayMs: replay.tradingReadyMs - control.tradingReadyMs,
+							arm,
+							frame: summary(rows.flatMap((b) => b.intervals)),
+							authorityReady: summary(rows.map((b) => b.authorityReadyMs)),
+							tradingReady:
+								scene === "docked"
+									? summary(rows.map((b) => b.tradingReadyMs))
+									: null,
 						};
-					}),
-				};
-			}),
+					});
+					return {
+						scene,
+						refineries,
+						arms,
+						pairs: Array.from({ length: pairs }, (_, pair) => {
+							const control = selected.find(
+								(b) => b.pair === pair && b.arm === "control",
+							);
+							const replay = selected.find(
+								(b) => b.pair === pair && b.arm === "replay",
+							);
+							return {
+								pair,
+								extraOverReference:
+									replay.frame.overReference - control.frame.overReference,
+								extraOverLate: replay.frame.overLate - control.frame.overLate,
+								p95DeltaMs: replay.frame.p95Ms - control.frame.p95Ms,
+								replayPhase: summary(
+									replay.intervals.slice(1, replay.readyFrame + 2),
+								),
+								controlPhase: summary(
+									control.intervals.slice(1, replay.readyFrame + 2),
+								),
+								authorityDelayMs:
+									replay.authorityReadyMs - control.authorityReadyMs,
+							};
+						}),
+					};
+				}),
+			),
 			blocks,
 		}),
 	);
