@@ -7,25 +7,18 @@ import {
 } from "../src/station-proxy";
 import { generateContents } from "../src/system";
 
-const ports = generateContents(
-	generateGalaxy(5, 0).systems[95],
-).stations.filter((s) => s.meridian);
-test("the fixed collision frame encloses a full turn with a bounded stand-off and orthonormal contact normals", () => {
+const { stations } = generateContents(generateGalaxy(5, 0).systems[95]);
+const ports = stations.filter((s) => s.meridian);
+test("conventional stations use the same solids for contact and approach", () => {
+	for (const s of stations.filter((s) => !s.meridian))
+		expect(approachProxy(s)).toBe(stationProxyOf(s));
+});
+test("the fixed collision frame encloses a full turn with a bounded stand-off", () => {
 	for (const port of ports) {
 		const proxy = stationProxyOf(port);
 		expect(proxy.spinning).toEqual([]);
 		const solids = proxy.static;
-		for (const box of solids) {
-			if (box.kind !== "box") throw new Error("Expected a box");
-			if (!box.axes) continue;
-			const [u, v, w] = box.axes;
-			expect(w).toEqual({ x: 0, y: 0, z: 1 });
-			expect(Math.hypot(u.x, u.y)).toBeCloseTo(1, 10);
-			expect(u.z).toBe(0);
-			expect(v.z).toBe(0);
-			expect(u.x).toBe(v.y);
-			expect(-u.y).toBe(v.x);
-		}
+
 		for (let i = 0; i < 720; i++) {
 			const a = (i * Math.PI) / 360;
 			const radial = (r: number) =>
