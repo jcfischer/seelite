@@ -265,7 +265,7 @@ describe("the painted-hull luma calibration", () => {
 		const root = baselineShip();
 		expect(root.userData.authored === true).toBe(subject.authored);
 		expect(await paintedHullSha256(root, THREE.ShaderLib.standard)).toBe(
-			Reflect.get(subject, "paintSha256"),
+			subject.paintSha256,
 		);
 	});
 

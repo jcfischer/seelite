@@ -222,20 +222,21 @@ export async function measureHullChase(
 
 /**
  * Which hull the page is drawing, as `hull-luma.mjs` names a calibration's
- * subject (node #812): the player hull's id, whether it is the authored model,
- * and the sha256 of the courier model file the page's own `model-urls.ts`
- * points at.
- *
- * The hash is of the file the dev server serves at that URL, which is the one
- * the loader fetched; it is not read back out of the meshes on screen. The id
- * and the authored flag are, off the root `buildShipMesh` returns. The hash is
- * taken whatever the hull, so a procedural courier reports the file it is not
- * drawing — which is why `authored` is a separate leg of the comparison.
+ * subject (node #812, extended with `paintSha256` for node #1544's code-side
+ * hull livery): the player hull's id, whether it is the authored model, the
+ * sha256 of the courier model file the page's `model-urls.ts` points at, and
+ * the sha256 of the live ship mesh's painted standard materials and compiled
+ * shader sources.
  */
 export async function readHullSubject(page) {
 	return page.evaluate(async () => {
 		const ship = window.__seelite.shipMesh;
-		const { COURIER_HULL_GLB_URL } = await import("/src/model-urls.ts");
+		const [{ COURIER_HULL_GLB_URL }, { paintedHullSha256 }, THREE] =
+			await Promise.all([
+				import("/src/model-urls.ts"),
+				import("/scripts/lib/hull-luma.mjs"),
+				import("/node_modules/.vite/deps/three.js"),
+			]);
 		const bytes = await (await fetch(COURIER_HULL_GLB_URL)).arrayBuffer();
 		const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 		return {
@@ -244,6 +245,9 @@ export async function readHullSubject(page) {
 			modelSha256: Array.from(digest, (b) =>
 				b.toString(16).padStart(2, "0"),
 			).join(""),
+			paintSha256: ship
+				? await paintedHullSha256(ship, THREE.ShaderLib.standard)
+				: null,
 		};
 	});
 }
