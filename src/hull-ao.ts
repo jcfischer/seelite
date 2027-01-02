@@ -16,7 +16,10 @@ const procedural = new Map<string, Bake>();
 const authored = new WeakMap<object, Bake>();
 const placements = new WeakMap<THREE.BufferAttribute, THREE.BufferGeometry>();
 const patched = new WeakSet<THREE.MeshStandardMaterial>();
-function patch(material: THREE.MeshStandardMaterial) {
+function patch(
+	material: THREE.MeshStandardMaterial,
+	fade: THREE.Uniform<number>,
+) {
 	if (patched.has(material)) return;
 	patched.add(material);
 	const original = material.onBeforeCompile.bind(material);
@@ -31,13 +34,14 @@ function patch(material: THREE.MeshStandardMaterial) {
 	material.userData.hullAOSplices = log;
 	material.onBeforeCompile = (shader, renderer) => {
 		original(shader, renderer);
+		shader.uniforms.hullFade = fade;
 		shader.vertexShader =
-			"attribute float hullAO; varying float vHullAO;\n" +
+			"uniform float hullFade; attribute float hullAO; varying float vHullAO;\n" +
 			splice(
 				"vertex",
 				shader.vertexShader,
 				"#include <begin_vertex>",
-				"#include <begin_vertex>\nvHullAO=hullAO;",
+				"#include <begin_vertex>\nvHullAO=hullAO*hullFade;",
 			);
 		shader.fragmentShader =
 			"varying float vHullAO;\n" +
@@ -51,6 +55,11 @@ function patch(material: THREE.MeshStandardMaterial) {
 	material.needsUpdate = true;
 }
 
+const clearance = 1.75,
+	reach = 12,
+	falloff = 16,
+	maxShade = 0.92,
+	strength = 1.4;
 const side = 128;
 const stride = side * side;
 const directions: THREE.Vector3[] = [];
@@ -80,6 +89,7 @@ function* raster(
 			transform,
 		);
 	}
+	let cells = 0;
 	for (let i = 0; i + 2 < (index?.count ?? position.count); i += 3) {
 		if (i % 768 === 0) yield;
 		point(i, a);
@@ -94,6 +104,11 @@ function* raster(
 		b.sub(a).divideScalar(steps);
 		c.sub(a).divideScalar(steps);
 		for (let j = 0; j <= steps; j++) {
+			cells += steps - j + 1;
+			if (cells >= 8192) {
+				yield;
+				cells = 0;
+			}
 			p.copy(a).addScaledVector(b, j);
 			for (let k = 0; k <= steps - j; k++) {
 				grid[cell(p)] = 1;
@@ -112,13 +127,15 @@ function measure(origin: number, normal: THREE.Vector3, grid: Uint8Array) {
 		const weight = projection / d.length();
 		total += weight;
 		const delta = d.x + d.y * side + d.z * stride;
-		for (let step = Math.ceil(1.75 / projection); step <= 12; step++) {
+		for (let step = Math.ceil(clearance / projection); step <= reach; step++) {
 			if (!grid[origin + step * delta]) continue;
-			blocked += weight * (1 - step / 16);
+			blocked += weight * (1 - step / falloff);
 			break;
 		}
 	}
-	return total ? Math.round(255 * Math.min(0.92, (1.4 * blocked) / total)) : 0;
+	return total
+		? Math.round(255 * Math.min(maxShade, (strength * blocked) / total))
+		: 0;
 }
 
 function* compute(
@@ -127,7 +144,7 @@ function* compute(
 	const box = new THREE.Box3();
 	for (const m of meshes) {
 		const geo = m.geometry;
-		if (!geo.boundingBox) geo.computeBoundingBox();
+		if (!geo.boundingBox || geo.boundingBox.isEmpty()) geo.computeBoundingBox();
 		if (geo.boundingBox)
 			box.union(geo.boundingBox.clone().applyMatrix4(m.matrixWorld));
 	}
@@ -176,7 +193,11 @@ function* compute(
 	return arrays;
 }
 
-type Bake = { attributes: THREE.BufferAttribute[]; done: Promise<void> };
+type Bake = {
+	fade: THREE.Uniform<number>;
+	attributes: THREE.BufferAttribute[];
+	done: Promise<void>;
+};
 let pending = Promise.resolve();
 export function hullAOReady() {
 	return pending;
@@ -193,6 +214,20 @@ function resume() {
 		port2.postMessage(null);
 	});
 }
+
+function fadeIn(fade: THREE.Uniform<number>) {
+	if (typeof requestAnimationFrame === "undefined") {
+		fade.value = 1;
+		return;
+	}
+	const start = performance.now();
+	function tick() {
+		fade.value = Math.min(1, (performance.now() - start) / 350);
+		if (fade.value < 1) requestAnimationFrame(tick);
+	}
+	requestAnimationFrame(tick);
+}
+
 function schedule(root: THREE.Object3D, meshes: THREE.Mesh[]): Bake {
 	root.updateWorldMatrix(true, true);
 	const snapshot = meshes.map((m) => ({
@@ -208,6 +243,7 @@ function schedule(root: THREE.Object3D, meshes: THREE.Mesh[]): Bake {
 				true,
 			),
 	);
+	const fade = new THREE.Uniform(0);
 	const done = pending.then(async () => {
 		await resume();
 		const result = await runInstallSlices(compute(snapshot), {
@@ -218,12 +254,30 @@ function schedule(root: THREE.Object3D, meshes: THREE.Mesh[]): Bake {
 			a.array = result[i];
 			a.needsUpdate = true;
 		});
+		fadeIn(fade);
 	});
-	pending = done.catch((error) => console.error("Hull shading failed", error));
-	return { attributes, done };
+	pending = done.catch((error) => {
+		fade.value = 1;
+		console.error("Hull shading failed", error);
+	});
+	return { attributes, done, fade };
 }
 
+function bakeFor<K extends Source>(
+	cache: Pick<Map<K, Bake>, "get" | "set" | "delete">,
+	key: K,
+	root: THREE.Object3D,
+	meshes: THREE.Mesh[],
+) {
+	const prior = cache.get(key);
+	if (prior) return prior;
+	const bake = schedule(root, meshes);
+	cache.set(key, bake);
+	bake.done.catch(() => cache.delete(key));
+	return bake;
+}
 export function bakeHullAO(root: THREE.Object3D, key: Source) {
+	const receivers = new Set<THREE.MeshStandardMaterial>();
 	const meshes: THREE.Mesh[] = [];
 	root.traverse((m) => {
 		if (
@@ -241,18 +295,16 @@ export function bakeHullAO(root: THREE.Object3D, key: Source) {
 				!isLampMaterial(material) &&
 				!material.transparent
 			) {
-				patch(material);
+				receivers.add(material);
 				include = true;
 			}
 		if (include) meshes.push(m);
 	});
-	let values =
-		typeof key === "string" ? procedural.get(key) : authored.get(key);
-	if (!values) {
-		values = schedule(root, meshes);
-		if (typeof key === "string") procedural.set(key, values);
-		else authored.set(key, values);
-	}
+	const values =
+		typeof key === "string"
+			? bakeFor(procedural, key, root, meshes)
+			: bakeFor(authored, key, root, meshes);
+	for (const material of receivers) patch(material, values.fade);
 	const seen = new Set<THREE.BufferGeometry>();
 	meshes.forEach((m, i) => {
 		if (seen.has(m.geometry)) {

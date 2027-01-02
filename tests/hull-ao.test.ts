@@ -71,7 +71,8 @@ for (const id of ["courier", "explorer"] as const) {
 					uniforms: {},
 				} as THREE.WebGLProgramParametersWithUniforms;
 				material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-				expect(shader.vertexShader).toContain("vHullAO=hullAO");
+				expect(shader.vertexShader).toContain("vHullAO=hullAO*hullFade");
+				expect(shader.uniforms.hullFade.value).toBe(1);
 				expect(shader.fragmentShader).toContain(
 					"reflectedLight.indirectDiffuse *= 1.0-vHullAO",
 				);
@@ -111,4 +112,20 @@ test("publication precedes the bake and repeated placements keep their own resul
 	expect((geometry.attributes.hullAO as THREE.BufferAttribute).version).toBe(1);
 	expect(Math.max(...geometry.attributes.hullAO.array)).toBeGreaterThan(20);
 	expect(Math.max(...a.parts[2].geometry.attributes.hullAO.array)).toBe(0);
+});
+
+test("a failed bake leaves the key available to a healthy build", async () => {
+	const key = {};
+	const mesh = new THREE.Mesh(
+		new THREE.BoxGeometry(),
+		new THREE.MeshStandardMaterial(),
+	);
+	const first = bakeHullAO(mesh, key);
+	mesh.geometry.deleteAttribute("position");
+	expect(await first.catch((error) => error)).toBeInstanceOf(TypeError);
+	mesh.geometry = new THREE.BoxGeometry();
+	await bakeHullAO(mesh, key);
+	expect(
+		(mesh.geometry.attributes.hullAO as THREE.BufferAttribute).version,
+	).toBe(1);
 });
