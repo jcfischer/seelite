@@ -311,7 +311,10 @@ export const holdingsAfterDeath = (
 	frameId?: string,
 	checkpointWorld?: WorldState,
 ): SaveEnvelope => {
-	const commander = commanderAfterDeath(dock, dying.commander, cause);
+	const commander = {
+		...commanderAfterDeath(dock, dying.commander, cause),
+		clockS: dying.commander.clockS,
+	};
 	return {
 		commander,
 		world: reconcileRescueBerths(

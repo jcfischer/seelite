@@ -740,7 +740,8 @@ export class SaveStore {
 		while (this.inFlight) await this.inFlight.catch(() => {});
 		const live = this.current();
 		const base = live.commander.txSeq;
-		if (op.txSeq !== base) return "stale";
+		if (op.txSeq !== base || live.commander.clockS !== undefined)
+			return "stale";
 		if (base >= Number.MAX_SAFE_INTEGER)
 			fail("transaction sequence exhausted; export this Commander");
 		const applied = op.apply(live);

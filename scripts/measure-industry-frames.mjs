@@ -241,6 +241,218 @@ async function sampleReplay({
 	};
 }
 
+async function sampleFlush({ frames, refineries, arm, fixture }) {
+	const { advanceSystem } = await import("/src/sim.ts");
+	const { parseWorld, advanceWorldSteps, advanceTo, serializeWorld } =
+		await import("/src/world-state.ts");
+	const { parseSave, serializeSave, savedClock } = await import(
+		"/src/save-envelope.ts"
+	);
+	const { SaveStore, indexedDbSaveBackend, memorySlotLocks } = await import(
+		"/src/save-store.ts"
+	);
+	const { MARKET_PERIOD_MIN } = await import("/src/market.ts");
+	const g = window.__seelite;
+	const start = parseWorld(fixture.start);
+	const target =
+		arm === "short" ? start.gameTime + MARKET_PERIOD_MIN * 60 : fixture.target;
+	const backend = indexedDbSaveBackend(indexedDB, "industry-flush");
+	const store = new SaveStore({
+		backend,
+		locks: memorySlotLocks(),
+		slot: "industry-flush",
+		schedule: (fn, ms) => {
+			const id = window.setTimeout(fn, ms);
+			return () => window.clearTimeout(id);
+		},
+		current: () =>
+			arm === "old"
+				? { world: g.worldAtClock(), commander: g.commanderRecord() }
+				: g.saveEnvelope(),
+	});
+	const tick = () => new Promise((resolve) => requestAnimationFrame(resolve));
+	const traffic = g.updateTrafficAuthority.bind(g);
+	const prototype = Object.getPrototypeOf(advanceWorldSteps(start, target)),
+		next = prototype.next;
+	const flushes = [],
+		pending = [],
+		intervals = [];
+	let runs = 0,
+		authorityCalls = 0,
+		readyMs,
+		inFlush = false,
+		requested = [];
+	const flush = (point) => {
+		inFlush = true;
+		const before = runs,
+			at = performance.now();
+		const written = store.flush("quit");
+		const ms = performance.now() - at;
+		inFlush = false;
+		const row = { point, ms, runs: runs - before };
+		flushes.push(row);
+		requested.push(row);
+		pending.push(
+			written.then(() => {
+				row.writtenMs = performance.now() - at;
+			}),
+		);
+		return written;
+	};
+	let previous = await tick();
+	const began = performance.now();
+	prototype.next = function (...args) {
+		const value = next.apply(this, args);
+		if (!value.done) {
+			runs++;
+			if (!inFlush && !flushes.some((f) => f.point === "during"))
+				flush("during");
+		}
+		return value;
+	};
+	g.updateTrafficAuthority = () => {
+		const ready = traffic();
+		authorityCalls++;
+		if (authorityCalls === 1) flush("after");
+		if (ready && readyMs === undefined) readyMs = performance.now() - began;
+		return ready;
+	};
+	g.commerceWorld = start;
+	g.world.gameTime = target;
+	advanceSystem(g.world.system, target);
+	let bytes, record;
+	try {
+		await flush("before");
+		for (let i = 0; i < frames; i++) {
+			const covered = requested;
+			requested = [];
+			const now = await tick();
+			intervals.push(now - previous);
+			for (const row of covered) row.nextFrameMs = now - previous;
+			previous = now;
+		}
+		await Promise.all(pending);
+		const raw = await backend.read("industry-flush", "live");
+		bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
+		record = parseSave(raw);
+	} finally {
+		delete prototype.next;
+		g.updateTrafficAuthority = traffic;
+		await store.deleteSlot?.("industry-flush").catch(() => {});
+	}
+	const resumed = (world, at) =>
+		JSON.stringify(serializeWorld(advanceTo(world, at)));
+	const failures = [];
+	if (readyMs === undefined) failures.push("authority never became ready");
+	const clock = savedClock(record);
+	if (
+		clock < target ||
+		resumed(record.world, clock) !== resumed(parseWorld(fixture.start), clock)
+	)
+		failures.push("saved record does not resume to the uninterrupted world");
+	if (arm === "long" && flushes.some((f) => f.runs !== 0))
+		failures.push("a deferred flush replayed production");
+	if (arm === "long" && flushes.length !== 3)
+		failures.push("an interruption point was missed");
+	return {
+		arm,
+		refineries,
+		flushes,
+		intervals,
+		readyMs,
+		runs,
+		bytes,
+		failures,
+		serializedBytes: new TextEncoder().encode(
+			JSON.stringify(serializeSave(record)),
+		).length,
+	};
+}
+
+async function flushBlock(browser, { refineries, arm, fixture, scene, pair }) {
+	const page = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+		deviceScaleFactor: 2,
+	});
+	const errors = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await installViewPlacement(page);
+	await page.bringToFront();
+	await page.goto(pageUrl(fixture));
+	await bootedGame(page, 180000);
+	const renderer = await assertPlayersRenderer(page, "industry");
+	await page.waitForFunction(
+		() => window.__seelite.modelsSettled(),
+		undefined,
+		{ timeout: 180000 },
+	);
+	await page.evaluate(prepareScene, { fixture, scene });
+	const loadBefore = loadavg();
+	const result = await page.evaluate(sampleFlush, {
+		frames,
+		refineries,
+		arm,
+		fixture,
+	});
+	await page.close();
+	if (errors.length) result.failures.push(errors.join(", "));
+	return { scene, pair, renderer, loadBefore, loadAfter: loadavg(), ...result };
+}
+
+async function measureFlushes(browser, fixtures) {
+	const rows = [];
+	for (let pair = 0; pair < 3; pair++)
+		for (const scene of ["flight", "docked"])
+			for (const refineries of [1, 4])
+				for (const arm of ["long", "short", "old"]) {
+					const row = await flushBlock(browser, {
+						refineries,
+						arm,
+						scene,
+						pair,
+						fixture: fixtures[refineries],
+					});
+					rows.push(row);
+					appendFileSync(rawLog + ".flush", JSON.stringify(row) + "\n");
+					if (row.failures.length)
+						throw Error(row.failures.join("; ") + "; raw: " + rawLog);
+				}
+	return ["flight", "docked"].flatMap((scene) =>
+		[1, 4].flatMap((refineries) =>
+			["long", "short", "old"].map((arm) => {
+				const selected = rows.filter(
+					(r) =>
+						r.scene === scene && r.refineries === refineries && r.arm === arm,
+				);
+				const all = selected.flatMap((r) => r.flushes);
+				return {
+					scene,
+					refineries,
+					arm,
+					flushMs: summary(all.map((f) => f.ms)),
+					nextFrameMs: summary(
+						all.map((f) => f.nextFrameMs).filter((ms) => ms !== undefined),
+					),
+					flushRuns: Math.max(...all.map((f) => f.runs)),
+					readyMs: summary(selected.map((r) => r.readyMs)),
+					bytes: [...new Set(selected.map((r) => r.bytes))],
+				};
+			}),
+		),
+	);
+}
+
+const pageUrl = (fixture) =>
+	gameUrl(origin, {
+		seed: fixture.seed,
+		system: fixture.system,
+		"no-save": true,
+		"models-full": true,
+		voices: "formant",
+		raider: "off",
+		cinematic: false,
+	});
+
 async function block(
 	browser,
 	{ refineries, replay, pair, fixture, scene, profile = false },
@@ -255,17 +467,7 @@ async function block(
 	page.on("pageerror", (e) => errors.push(e.message));
 	await installViewPlacement(page);
 	await page.bringToFront();
-	await page.goto(
-		gameUrl(origin, {
-			seed: fixture.seed,
-			system: fixture.system,
-			"no-save": true,
-			"models-full": true,
-			voices: "formant",
-			raider: "off",
-			cinematic: false,
-		}),
-	);
+	await page.goto(pageUrl(fixture));
 	await bootedGame(page, 180000);
 	const renderer = await assertPlayersRenderer(page, "industry");
 	await page.waitForFunction(
@@ -356,111 +558,126 @@ try {
 	await server.listen();
 	await guardedOrigin(origin);
 	browser = await launchChromium({ headless: false });
-	const diagnostic = await block(browser, {
-		refineries: 4,
-		replay: true,
-		pair: -1,
-		fixture: fixtures[4],
-		profile: true,
-		scene: "flight",
-	});
-	appendFileSync(rawLog + ".diagnostic", JSON.stringify(diagnostic) + "\n");
-	if (diagnostic.failures.length) throw Error(diagnostic.failures.join("; "));
-	const blocks = [];
-	for (let pair = 0; pair < pairs; pair++) {
-		for (const scene of pair % 2
-			? ["docked", "flight"]
-			: ["flight", "docked"]) {
-			for (const refineries of pair % 2 ? [4, 1] : [1, 4]) {
-				for (const replay of pair % 2 ? [true, false] : [false, true]) {
-					const result = await block(browser, {
-						refineries,
-						replay,
-						pair,
-						fixture: fixtures[refineries],
-						scene,
-					});
-					blocks.push(result);
-					appendFileSync(rawLog, JSON.stringify(result) + "\n");
-					if (result.failures.length)
-						throw Error(result.failures.join("; ") + "; raw block: " + rawLog);
-					console.error(
-						JSON.stringify({
+	if (process.argv.includes("--flush")) {
+		console.log(
+			JSON.stringify({
+				revision: execFileSync("git", ["rev-parse", "HEAD"], {
+					encoding: "utf8",
+				}).trim(),
+				hardware: cpus()[0].model,
+				referenceMs: NAV_FRAME_BUDGET_MS,
+				flushes: await measureFlushes(browser, fixtures),
+			}),
+		);
+	} else {
+		const diagnostic = await block(browser, {
+			refineries: 4,
+			replay: true,
+			pair: -1,
+			fixture: fixtures[4],
+			profile: true,
+			scene: "flight",
+		});
+		appendFileSync(rawLog + ".diagnostic", JSON.stringify(diagnostic) + "\n");
+		if (diagnostic.failures.length) throw Error(diagnostic.failures.join("; "));
+		const blocks = [];
+		for (let pair = 0; pair < pairs; pair++) {
+			for (const scene of pair % 2
+				? ["docked", "flight"]
+				: ["flight", "docked"]) {
+				for (const refineries of pair % 2 ? [4, 1] : [1, 4]) {
+					for (const replay of pair % 2 ? [true, false] : [false, true]) {
+						const result = await block(browser, {
 							refineries,
-							scene,
+							replay,
 							pair,
-							arm: result.arm,
-							frame: result.frame,
-							tradingReadyMs: result.tradingReadyMs,
-							load: result.loadAfter,
-						}),
-					);
+							fixture: fixtures[refineries],
+							scene,
+						});
+						blocks.push(result);
+						appendFileSync(rawLog, JSON.stringify(result) + "\n");
+						if (result.failures.length)
+							throw Error(
+								result.failures.join("; ") + "; raw block: " + rawLog,
+							);
+						console.error(
+							JSON.stringify({
+								refineries,
+								scene,
+								pair,
+								arm: result.arm,
+								frame: result.frame,
+								tradingReadyMs: result.tradingReadyMs,
+								load: result.loadAfter,
+							}),
+						);
+					}
 				}
 			}
 		}
-	}
-	console.log(
-		JSON.stringify({
-			version: 2,
-			revision: execFileSync("git", ["rev-parse", "HEAD"], {
-				encoding: "utf8",
-			}).trim(),
-			hardware: cpus()[0].model,
-			cpus: cpus().length,
-			frames,
-			pairs,
-			referenceMs: NAV_FRAME_BUDGET_MS,
-			lateMs: LATE_FRAME_MS,
-			comparisons: ["flight", "docked"].flatMap((scene) =>
-				[1, 4].map((refineries) => {
-					const selected = blocks.filter(
-						(b) => b.refineries === refineries && b.scene === scene,
-					);
-					const arms = ["control", "replay"].map((arm) => {
-						const rows = selected.filter((b) => b.arm === arm);
-						return {
-							arm,
-							frame: summary(rows.flatMap((b) => b.intervals)),
-							authorityReady: summary(rows.map((b) => b.authorityReadyMs)),
-							tradingReady:
-								scene === "docked"
-									? summary(rows.map((b) => b.tradingReadyMs))
-									: null,
-						};
-					});
-					return {
-						scene,
-						refineries,
-						arms,
-						pairs: Array.from({ length: pairs }, (_, pair) => {
-							const control = selected.find(
-								(b) => b.pair === pair && b.arm === "control",
-							);
-							const replay = selected.find(
-								(b) => b.pair === pair && b.arm === "replay",
-							);
+		console.log(
+			JSON.stringify({
+				version: 2,
+				revision: execFileSync("git", ["rev-parse", "HEAD"], {
+					encoding: "utf8",
+				}).trim(),
+				hardware: cpus()[0].model,
+				cpus: cpus().length,
+				frames,
+				pairs,
+				referenceMs: NAV_FRAME_BUDGET_MS,
+				lateMs: LATE_FRAME_MS,
+				comparisons: ["flight", "docked"].flatMap((scene) =>
+					[1, 4].map((refineries) => {
+						const selected = blocks.filter(
+							(b) => b.refineries === refineries && b.scene === scene,
+						);
+						const arms = ["control", "replay"].map((arm) => {
+							const rows = selected.filter((b) => b.arm === arm);
 							return {
-								pair,
-								extraOverReference:
-									replay.frame.overReference - control.frame.overReference,
-								extraOverLate: replay.frame.overLate - control.frame.overLate,
-								p95DeltaMs: replay.frame.p95Ms - control.frame.p95Ms,
-								replayPhase: summary(
-									replay.intervals.slice(1, replay.readyFrame + 2),
-								),
-								controlPhase: summary(
-									control.intervals.slice(1, replay.readyFrame + 2),
-								),
-								authorityDelayMs:
-									replay.authorityReadyMs - control.authorityReadyMs,
+								arm,
+								frame: summary(rows.flatMap((b) => b.intervals)),
+								authorityReady: summary(rows.map((b) => b.authorityReadyMs)),
+								tradingReady:
+									scene === "docked"
+										? summary(rows.map((b) => b.tradingReadyMs))
+										: null,
 							};
-						}),
-					};
-				}),
-			),
-			blocks,
-		}),
-	);
+						});
+						return {
+							scene,
+							refineries,
+							arms,
+							pairs: Array.from({ length: pairs }, (_, pair) => {
+								const control = selected.find(
+									(b) => b.pair === pair && b.arm === "control",
+								);
+								const replay = selected.find(
+									(b) => b.pair === pair && b.arm === "replay",
+								);
+								return {
+									pair,
+									extraOverReference:
+										replay.frame.overReference - control.frame.overReference,
+									extraOverLate: replay.frame.overLate - control.frame.overLate,
+									p95DeltaMs: replay.frame.p95Ms - control.frame.p95Ms,
+									replayPhase: summary(
+										replay.intervals.slice(1, replay.readyFrame + 2),
+									),
+									controlPhase: summary(
+										control.intervals.slice(1, replay.readyFrame + 2),
+									),
+									authorityDelayMs:
+										replay.authorityReadyMs - control.authorityReadyMs,
+								};
+							}),
+						};
+					}),
+				),
+				blocks,
+			}),
+		);
+	}
 } finally {
 	await browser?.close();
 	await server?.close();

@@ -437,6 +437,9 @@ function migrateArcRequests(raw: unknown, version: number): unknown {
  *  rungs together.
  */
 export interface CommanderRecord {
+	// https://github.com/jcfischer/seelite/issues/1812
+	clockS?: number | undefined;
+
 	sweepReadings: SweepReading[];
 
 	requests: RequestsState;
@@ -588,6 +591,7 @@ const canonicalCommander = (record: CommanderRecord) => {
 	for (const name of Object.keys(record.state.cargo).sort())
 		cargo[name] = record.state.cargo[name];
 	return {
+		...(record.clockS === undefined ? {} : { clockS: record.clockS }),
 		sweepReadings: [...record.sweepReadings].sort((a, b) =>
 			a.id.localeCompare(b.id),
 		),
@@ -708,6 +712,23 @@ export const serializeSave = (save: SaveEnvelope): SaveRecordBody => {
 		commander: canonicalCommander(save.commander),
 	};
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
+};
+
+/** The clock a loaded game starts on: ahead of the world's while it still owes refinery runs. */
+export const savedClock = ({ world, commander }: SaveEnvelope): number =>
+	commander.clockS ?? world.gameTime;
+
+const parseClock = (
+	commander: unknown,
+	worldTime: number,
+	version: number,
+): number | undefined => {
+	const o = asObject(commander, "commander");
+	if (o.clockS === undefined) return undefined;
+	if (version < 26) fail("legacy commander contains a pending clock");
+	const clockS = num(o, "clockS", "commander");
+	if (clockS < worldTime) fail("commander.clockS is before the world clock");
+	return clockS;
 };
 
 const asObject = (raw: unknown, what: string): Record<string, unknown> => {
@@ -1152,9 +1173,11 @@ export function parseSave(raw: unknown): SaveEnvelope {
 						fail("legacy world contains typed fitting");
 	}
 
+	const clockS = parseClock(o.commander, world.gameTime, version as number);
+	const atClock = clockS === undefined ? world : { ...world, gameTime: clockS };
 	const commander = parseCommander(
 		o.commander,
-		world.gameTime,
+		atClock.gameTime,
 		version as number,
 		Object.fromEntries(world.galaxies.map((g, i) => [i, g.visited])),
 	);
@@ -1186,7 +1209,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		fail("commander.sweepReadings is missing from saveSchemaVersion 11");
 	commander.sweepReadings = parseSweepReadings(
 		sweepReadings,
-		world,
+		atClock,
 		version as number,
 	);
 	const offers = [
@@ -1234,6 +1257,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 
 		offer.reportName = stationNameOf(offer.reportAt, "report station");
 	}
+	if (clockS !== undefined) commander.clockS = clockS;
 	return {
 		world: reconcileRescueBerths(world, commander.state.loadout),
 		commander,
