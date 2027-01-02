@@ -40,8 +40,11 @@ method as `node-1793-lost-picture.md`. Both builds are from the same commit of
 | After | 664 | 719 | 772 | 747 | 761 | 761 |
 
 The figures before are an upper bound. The counter keeps the old cubes alive, and
-in the game the browser may collect them earlier, at a time nobody controls. The
-growth that is left comes from the systems themselves.
+in the game the browser may collect them earlier, at a time nobody controls.
+
+System 21 is in the list twice and holds 42 MB more on the second visit: 26 MB of
+geometry and 16 MB of textures. The build before shows the same extra on top of
+its four more sky cubes. Where it comes from was not traced.
 
 ## The look
 
