@@ -187,7 +187,9 @@ without a renderer.
   about five roadside encounters and plenty of quiet (§10). **Done** (#1568): the
   principal flew it on 2026-12-23 and judged that the idea would work (§11).
 - **A2** Build the 64k galaxy: settlement flag, routing, chart, save migration.
-  It waits for #1449 (Q22).
+  It waited for #1449 (Q22), which is done. What is built is proposed in
+  [large-galaxy.md](../specs/large-galaxy.md) (#1846), which replaces the address
+  rule of §3 and §14 (G3).
 - **A3** Record each discovery from the start as who, what and when, so that M1
   can be added without another migration.
 - **A4** Decide on M1 once the single-player frontier is fun.
