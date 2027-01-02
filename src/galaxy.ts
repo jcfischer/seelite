@@ -615,18 +615,6 @@ export const clearLayoutCache = (): void => layoutCache.clear();
 const clamp = (x: number, lo: number, hi: number): number =>
 	Math.min(hi, Math.max(lo, x));
 
-/**
- * One system record, from its position in the cluster.
- *
- * Separate from `layoutGalaxy` because the position is a galaxy-level fact
- * (it depends on the attempt) while everything below is a system-level one. It
- * takes the position rather than re-deriving it so that a caller holding a
- * layout does not pay for the bisection twice.
- *
- * Draw order inside `POLITY` is fixed: government jitter, then economy. Both
- * come from the same stream, so inserting a draw between them moves every
- * economy in the galaxy.
- */
 function polityFromPosition(
 	worldSeed: number,
 	galaxy: number,
@@ -724,13 +712,24 @@ function meridianFallback(
 	}
 	return best!.index;
 }
+/**
+ * One system record, from its position in the cluster.
+ *
+ * Separate from `layoutGalaxy` because the position is a galaxy-level fact
+ * (it depends on the attempt) while everything below is a system-level one. It
+ * takes the position rather than re-deriving it so that a caller holding a
+ * layout does not pay for the bisection twice.
+ *
+ * Draw order inside `POLITY` is fixed: government jitter, then economy. Both
+ * come from the same stream, so inserting a draw between them moves every
+ * economy in the galaxy.
+ */
 export function systemFromPosition(
 	worldSeed: number,
 	galaxy: number,
 	attempt: number,
 	index: number,
 	pos: Vec3,
-	fallback?: number,
 ): SystemRecord {
 	const {
 		seed,
@@ -747,7 +746,6 @@ export function systemFromPosition(
 	const description = planetDescription(name, stream(seed, DOMAIN.DESC));
 
 	return {
-		...(index === fallback ? { meridianFallback: true as const } : {}),
 		galaxy,
 		index,
 		attempt,
@@ -764,6 +762,24 @@ export function systemFromPosition(
 		productivity,
 		description,
 	};
+}
+
+function recordInLayout(
+	worldSeed: number,
+	galaxy: number,
+	index: number,
+	layout: Layout,
+): SystemRecord {
+	const record = systemFromPosition(
+		worldSeed,
+		galaxy,
+		layout.attempt,
+		index,
+		layout.positions[index],
+	);
+	return index === layout.meridianFallback
+		? { ...record, meridianFallback: true }
+		: record;
 }
 
 /**
@@ -786,17 +802,11 @@ export function systemAt(
 	galaxy: number,
 	index: number,
 ): SystemRecord {
-	const { positions, attempt, meridianFallback } = layoutGalaxy(
+	return recordInLayout(
 		worldSeed,
 		galaxy,
-	);
-	return systemFromPosition(
-		worldSeed,
-		galaxy,
-		attempt,
 		index,
-		positions[index],
-		meridianFallback,
+		layoutGalaxy(worldSeed, galaxy),
 	);
 }
 
@@ -815,17 +825,8 @@ export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
 		index: galaxy,
 		attempt: layout.attempt,
 		systems: Object.freeze(
-			layout.positions.map((pos, index) =>
-				Object.freeze(
-					systemFromPosition(
-						worldSeed,
-						galaxy,
-						layout.attempt,
-						index,
-						pos,
-						layout.meridianFallback,
-					),
-				),
+			layout.positions.map((_, index) =>
+				Object.freeze(recordInLayout(worldSeed, galaxy, index, layout)),
 			),
 		),
 	});

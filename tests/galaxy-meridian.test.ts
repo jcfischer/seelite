@@ -13,7 +13,7 @@ test("every galaxy keeps all eligible hosts or adds just the highest-tech most p
 			const natural = systems.filter(
 				(s) => s.displayTL >= 14 && s.population >= 55,
 			);
-			const ranked = systems.toSorted(
+			const ranked = [...systems].sort(
 				(a, b) =>
 					b.displayTL - a.displayTL ||
 					b.population - a.population ||
