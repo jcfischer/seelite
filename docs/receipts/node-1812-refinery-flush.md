@@ -66,7 +66,7 @@ against 16.7 ms.
 
 A 60 Hz frame is about 16.7 ms, so timer jitter puts some ordinary frames above
 the reference. No long or short row had a next frame above 25 ms. Every old row
-did. The fixture has no play history, so its save sizes are small. Raw rows are
+did. The fixture has no played progress, so its save sizes are small. Raw rows are
 in `/tmp/seelite-industry-frames-46706.jsonl.flush`, outside the repository. The
 matched control-and-replay matrix of node #1809 was not rerun.
 
