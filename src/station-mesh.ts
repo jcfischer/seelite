@@ -69,6 +69,7 @@ import {
 	steadyGlowMaterial,
 	glowOnFitting,
 } from "./station-glow";
+import type { TextureLease } from "./held-textures";
 import { mutePaint } from "./surface";
 import { EMISSIVE_CEILING } from "./light-rig";
 import { appendRing, cutRing, ringTriangles } from "./face-cut";
@@ -207,6 +208,7 @@ export interface StationMesh {
 	 *  per-type default. */
 	formId: StationFormId;
 	authoredYard?: ShipyardForm;
+	light?: TextureLease;
 	/** How far this station's drawn object reaches, kilometres:
 	 *  `stationSilhouetteKm` of its own form, read once at build. The detail
 	 *  band measures range in this, so two stations of one role in different

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { gameWith } from "./lib/game-methods";
 
 test("finishing freight catch-up leaves the console revision to its visible projection", () => {
-	const game = gameWith(["updateTrafficAuthority"]);
+	const game = gameWith(["settleFreight", "updateTrafficAuthority"]);
 	let adopted = false;
 	let advanced = false;
 	Object.assign(game, {
