@@ -605,6 +605,7 @@ import {
 	ejectWarningText,
 	wakeText,
 } from "./death-cost";
+import { alignRecovery, buildRecovery } from "./porter-recovery";
 import { tetherOffset, tetherPose } from "./derelict";
 import {
 	buildDerelictInSlices,
@@ -16037,7 +16038,12 @@ class Game {
 	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
 		return damage === "under-way" || damage === "escaped"
 			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
-			: buildDerelictInSlices(hull, damage);
+			: buildDerelictInSlices(
+					hull,
+					damage,
+					hull === "freighter" &&
+						(damage === "attack" || damage === "collision"),
+				);
 	}
 	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
 		if (drawn.damage === "under-way" || drawn.damage === "escaped")
@@ -16106,9 +16112,13 @@ class Game {
 					continue;
 				}
 				if (!mesh) {
-					mesh = buildWreckContainer(tetherOffset(pose.hull, i));
+					mesh =
+						"incidentId" in wreck
+							? buildRecovery(i)
+							: buildWreckContainer(tetherOffset(pose.hull, i));
 					drawn.containers.set(i, mesh);
 				}
+				if ("incidentId" in wreck) alignRecovery(mesh, drawn.root.quaternion);
 				const c = tetherPose(pose, i);
 				const p = sub(c.pos, camPos);
 				mesh.position.set(p.x * k, p.y * k, p.z * k);
