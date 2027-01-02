@@ -117,6 +117,10 @@ function ownCopy(
 	copies: Map<THREE.Material, THREE.Material>,
 ): THREE.Material {
 	if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+	if (m.userData.grimeSplices) {
+		patchMaterial(m);
+		return m;
+	}
 	let copy = copies.get(m);
 	if (!copy) {
 		copy = m.clone();

@@ -447,13 +447,18 @@ export const cleanPlateFactors = () => hullMaps().clean;
  *  all. A `Set` and not a count: the gate has to put the map back, which means
  *  holding the materials rather than knowing how many there were.
  *
- *  **Bounded, and not by eviction.** Nothing is ever removed, and nothing needs
- *  to be: `ship-mesh.ts` caches one palette per hull id for the life of the
- *  process, so this holds four materials per archetype and cannot exceed four times
- *  `HULL_IDS.length`. A material reaches here only
- *  through `makePalette`, which is the same cache, so a scene being discarded
- *  frees no material this could drop. */
+ * *  Palettes live for the process. Private copies on the flown hull leave
+ *  this set when the hull is disposed. */
 const plated = new Set<THREE.MeshStandardMaterial>();
+
+export function inheritHullQuality(
+	source: THREE.MeshStandardMaterial,
+	copy: THREE.MeshStandardMaterial,
+) {
+	if (!plated.has(source)) return;
+	plated.add(copy);
+	copy.addEventListener("dispose", () => plated.delete(copy));
+}
 
 /**
  * The setting in force, held here rather than passed to `plate`.

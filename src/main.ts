@@ -1209,6 +1209,7 @@ import {
 	stepSaturationCue,
 	withAlpha,
 } from "./vent-cue";
+import { installGrime } from "./hull-grime";
 import { buildVentPlumes, type VentPlumes } from "./vent-plumes";
 import { deleteVoiceData } from "./voice-store";
 import { SILENT_WEAPONS, weaponSound, weaponSoundArms } from "./weapon-sound";
@@ -7304,6 +7305,11 @@ class Game {
 	 */
 	private mountVentPlumes(root: THREE.Group, hull: HullId) {
 		const plumes = buildVentPlumes(root, hull);
+		const grime = installGrime(root, plumes.throats);
+		if (grime)
+			plumes.object.geometry.addEventListener("dispose", () =>
+				grime.texture.dispose(),
+			);
 		if (this.ventPlumes) {
 			this.ventPlumes.object.removeFromParent();
 			this.ventPlumes.object.geometry.dispose();
