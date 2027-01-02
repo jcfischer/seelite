@@ -368,7 +368,7 @@ interface HullMaps {
  */
 const mapsByPlating = new Map<PlatingProfile, Map<number, HullMaps>>();
 
-function hullMaps(): HullMaps {
+export function hullMaps(): HullMaps {
 	const finish = currentHullFinish();
 	const size = finish.mapSize;
 	let bySize = mapsByPlating.get(finish.plating);

@@ -5,10 +5,29 @@ import { finishHullWork, runHullSlicesWhile } from "./hull-install-work";
 import { type HullTraces, markWork } from "./hull-traces";
 import { buildShipMesh } from "./ship-mesh";
 import { hullFinishId, setHullFinish } from "./ship-surface";
+
 const WRECK_PAINT = 0.28;
 const DISABLED_PAINT = 0.5;
 
-function darkHull(hull: HullId, damage?: HullTraces | "none"): THREE.Group {
+function fadePorter(material: THREE.MeshStandardMaterial) {
+	if (
+		material.name.startsWith("pale-steel") ||
+		material.name.startsWith("blue-grey")
+	) {
+		material.color.lerp(
+			new THREE.Color(0xe2e0d0),
+			material.name.startsWith("pale-steel") ? 0.76 : 0.55,
+		);
+		material.metalness = 0.15;
+	} else if (material.emissive.getHex() !== 0) material.color.set(0x202b30);
+	else material.color.multiplyScalar(0.76);
+}
+
+function darkHull(
+	hull: HullId,
+	damage?: HullTraces | "none",
+	lostPorter = false,
+): THREE.Group {
 	const previous = hullFinishId();
 	let root: THREE.Group;
 	try {
@@ -20,7 +39,9 @@ function darkHull(hull: HullId, damage?: HullTraces | "none"): THREE.Group {
 	// Node #735: torn sections and an exposed frame, inside the built envelope.
 	// Before the dark pass, so what the tear adds goes dark with the rest.
 	const torn =
-		damage === "none" ? null : tearHull(root, hull, damage !== "collision");
+		lostPorter || damage === "none"
+			? null
+			: tearHull(root, hull, damage !== "collision");
 	const clones = new Map<THREE.Material, THREE.Material>();
 	root.traverse((object) => {
 		if (object.name === "nav-lights" || object instanceof THREE.Light) {
@@ -39,9 +60,11 @@ function darkHull(hull: HullId, damage?: HullTraces | "none"): THREE.Group {
 					material.customProgramCacheKey = source.customProgramCacheKey;
 				}
 				if (material instanceof THREE.MeshStandardMaterial) {
-					material.color.multiplyScalar(
-						damage === "none" ? DISABLED_PAINT : WRECK_PAINT,
-					);
+					if (lostPorter) fadePorter(material);
+					else
+						material.color.multiplyScalar(
+							damage === "none" ? DISABLED_PAINT : WRECK_PAINT,
+						);
 					material.emissive.set(0);
 					material.emissiveIntensity = 0;
 					material.roughness = Math.max(0.95, material.roughness);
@@ -80,8 +103,9 @@ export function buildDerelictMesh(
 export function buildDerelictInSlices(
 	hull: HullId,
 	damage?: HullTraces | "none",
+	lostPorter = false,
 ): THREE.Group {
-	const root = darkHull(hull, damage);
+	const root = darkHull(hull, damage, lostPorter);
 	const { userData } = root;
 	if (damage && damage !== "none")
 		void runHullSlicesWhile(() => !userData.disposed, markWork(root, damage));

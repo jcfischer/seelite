@@ -605,6 +605,7 @@ import {
 	ejectWarningText,
 	wakeText,
 } from "./death-cost";
+import { alignRecovery, buildRecovery } from "./porter-recovery";
 import { tetherOffset, tetherPose } from "./derelict";
 import {
 	buildDerelictInSlices,
@@ -3674,6 +3675,7 @@ class Game {
 		string,
 		{
 			root: THREE.Group;
+			lostPorter: boolean;
 			damage?: HullDamage;
 			containers: Map<number, THREE.Mesh>;
 			layer: "near" | "far";
@@ -7346,7 +7348,7 @@ class Game {
 		for (const drawn of this.derelictMeshes.values())
 			rebuildAuthoredStandIn(
 				drawn.root,
-				(id) => this.buildHull(id, drawn.damage),
+				(id) => this.buildHull(id, drawn.lostPorter, drawn.damage),
 				() => this.disposeHull(drawn),
 			);
 	}
@@ -16039,10 +16041,14 @@ class Game {
 				if (next.cue) this.play(next.cue);
 			}
 	}
-	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
+	private buildHull(
+		hull: HullId,
+		lostPorter: boolean,
+		damage?: HullDamage,
+	): THREE.Group {
 		return damage === "under-way" || damage === "escaped"
 			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
-			: buildDerelictInSlices(hull, damage);
+			: buildDerelictInSlices(hull, damage, lostPorter);
 	}
 	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
 		if (drawn.damage === "under-way" || drawn.damage === "escaped")
@@ -16063,6 +16069,9 @@ class Game {
 		for (const wreck of this.wrecksInScene()) {
 			const { key, row, pose } = wreck;
 			const damage = "damage" in wreck ? wreck.damage : undefined;
+			const lostPorter =
+				"incidentId" in wreck &&
+				(damage === "attack" || damage === "collision");
 			const id = `${key}:${row.instanceOrdinal}`;
 			live.add(id);
 			let drawn = this.derelictMeshes.get(id);
@@ -16073,7 +16082,8 @@ class Game {
 			const distance = length(sub(pose.pos, camPos));
 			if (!drawn) {
 				drawn = {
-					root: this.buildHull(pose.hull, damage),
+					lostPorter,
+					root: this.buildHull(pose.hull, lostPorter, damage),
 					damage,
 					containers: new Map(),
 					layer: "far",
@@ -16111,9 +16121,12 @@ class Game {
 					continue;
 				}
 				if (!mesh) {
-					mesh = buildWreckContainer(tetherOffset(pose.hull, i));
+					mesh = lostPorter
+						? buildRecovery(i)
+						: buildWreckContainer(tetherOffset(pose.hull, i));
 					drawn.containers.set(i, mesh);
 				}
+				if (lostPorter) alignRecovery(mesh, drawn.root.quaternion);
 				const c = tetherPose(pose, i);
 				const p = sub(c.pos, camPos);
 				mesh.position.set(p.x * k, p.y * k, p.z * k);
