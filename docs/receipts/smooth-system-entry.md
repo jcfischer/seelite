@@ -286,3 +286,41 @@ cut, outside the frame this change touches; it is not explained yet.
 Evidence, not committed: `base-1` to `base-3`, `pm-1` to `pm-3` (`.log`),
 `baset-1.json` and `pmt-2.json` (traces), `probe-nebula.log`,
 `probe-light-rig.log`, and the script `run.sh`.
+
+## Follow-up: the sky bake during the charge (#1663)
+
+After the shared PMREM generator, `bakeSky` still built the equirect sky
+image on the CPU in the frame after the cut. Its parameters depend only on
+the destination's record, its star colour and the nebula setting, so the
+charge can build the image early. The last charge warm step now bakes it
+(`prepareDestinationSky`), and the arrival takes it when the parameters
+match. An aborted jump, a changed course, a nebula switch or a boot with no
+charge bakes the sky as before, because the arrival compares parameters and
+not the jump. The PMREM step still runs after the cut.
+
+| Frame after the cut, untraced, 3 alternating runs each | Main | This branch |
+| --- | --- | --- |
+| Busy time | 12.2, 10.4, 13.3 ms | 7.6, 7.7, 7.5 ms |
+| Runs with a frame over 20 ms in the 3 s after the cut | 0 | 1 |
+
+| Traced, one run each | Main | This branch |
+| --- | --- | --- |
+| `bakeSky` after the cut | 4.4 ms | 0.7 ms |
+| `equirectEnvironment` after the cut | 3.3 ms | none |
+| `prepareDestinationSky` in one charge frame | none | 3.6 ms |
+
+Load averages were 5-14 for the untraced runs and 13-15 for the traced ones,
+and seven of the eight runs shared the machine with another probe, so the
+busy times show a direction, not a budget. No charge frame went over 20 ms
+in the untraced runs. The traced branch run had one 32.7 ms frame, the first
+of the charge, with 8.2 ms sampled and no sky bake in it. The branch run
+with a 34.0 ms frame had it about two seconds after the cut, with 10.5 ms
+of `getProgramInfoLog` on the `CubemapFromEquirect` program. That is most
+likely the nebula install, which still makes its own PMREM generator; this
+change does not touch it. `probe-nebula` and `probe-light-rig` passed on the
+branch.
+
+Evidence, not committed: `main-1` to `main-3`, `sky-1` to `sky-3`
+(`.log`), `maint-1.json` and `skyt-1.json` (traces), `probe-nebula.log`,
+`probe-light-rig.log`, and the scripts `run.sh` and `all.sh`, in the
+`skycharge` scratch folder.

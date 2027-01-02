@@ -618,25 +618,37 @@ describe("systemCoreBearing: the one read the haze and the Core mark share", () 
 		expect(length(sub(b, throughOther))).toBeGreaterThan(1e-3);
 	});
 
-	test("main.ts reads it once, and the haze and the glass draw from that one value", () => {
+	test("systemSky reads it once, and the haze and the glass draw from that one value", () => {
 		// Node #478. The haze in the bake and the Core mark on the glass both say
 		// where the core is; two reads would let them drift, and nothing headless
 		// renders either. So the row holds the wiring: one call, kept on the field
 		// the draw reads, and the bake's haze built from the same local.
 		const main = codeOf("src/main.ts");
-		const calls = main.match(/systemCoreBearing\(/g) ?? [];
-		expect(calls.length).toBe(1);
+		const sky = codeOf("src/sky-bake.ts");
+		const callers = srcFiles().filter((file) =>
+			/systemCoreBearing\(/.test(
+				codeOf(file).replace(/export function systemCoreBearing\(/, ""),
+			),
+		);
+		expect(callers).toEqual(["src/sky-bake.ts"]);
+		expect(sky.match(/systemCoreBearing\(/g) ?? []).toHaveLength(1);
 		// Loose on spelling, strict on the one value: the local the call returns is
 		// what the field keeps and what the haze is built from, and the draw reads
 		// the field rather than computing a bearing of its own.
-		const local = main.match(/const (\w+) = systemCoreBearing\(/)?.[1];
+		const local = sky.match(/const (\w+) = systemCoreBearing\(/)?.[1];
 		expect(local).toBeDefined();
-		expect(main).toMatch(new RegExp(`this\\.coreDir = ${local}\\b`));
-		expect(main).toMatch(new RegExp(`coreBearing: \\[${local}\\.x`));
+		expect(sky).toMatch(new RegExp(`coreBearing: \\[${local}\\.x`));
+		expect(sky).toMatch(
+			new RegExp(`^\\s*core: ${local}\\b|^\\s*${local},?\\s*$`, "m"),
+		);
+		expect(main).toMatch(/const \{ sky, core \} = systemSky\(/);
+		expect(main).toMatch(/this\.coreDir = core\b/);
 		expect(main).toMatch(/\bcore: shipCues \? this\.coreDir : null/);
 		// And no second spelling of the composition beside it.
-		expect(main).not.toMatch(/\bcoreBearing\(/);
-		expect(main).not.toMatch(/\bskyFrame\(/);
+		for (const code of [main, sky]) {
+			expect(code).not.toMatch(/\bcoreBearing\(/);
+			expect(code).not.toMatch(/\bskyFrame\(/);
+		}
 	});
 });
 
