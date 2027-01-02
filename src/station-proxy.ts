@@ -1638,3 +1638,18 @@ function meridianSolids(side: MeridianSide) {
 	boxes.push(...cutAround(hub, bayHoles("trade")));
 	return boxes;
 }
+
+const meridianApproaches = new Map<MeridianSide, StationProxy>();
+export function approachProxy(station: StationPlan): StationProxy {
+	const side = station.meridian;
+	if (!side) return stationProxyOf(station);
+	const cached = meridianApproaches.get(side);
+	if (cached) return cached;
+	const sibling = meridianSolids(side === 1 ? -1 : 1).map((box) => ({
+		...box,
+		cx: box.cx - 2 * side * MERIDIAN_OFFSET_KM,
+	}));
+	const proxy = proxyOf([], [...stationProxyOf(station).static, ...sibling]);
+	meridianApproaches.set(side, proxy);
+	return proxy;
+}

@@ -14,6 +14,7 @@ import {
 	restoreWorld,
 	speedDemand,
 	stationPose,
+	stationObstacles,
 	stepWorld,
 } from "../src/sim";
 import {
@@ -213,4 +214,32 @@ test("a host gains two independently priced markets outside prior orbits", () =>
 		}
 	}
 	expect(hosts).toBe(7);
+});
+
+test("the docking computer plans against both cities while collision ownership stays local", () => {
+	const system = makeSystem(host, 30);
+	for (const station of system.contents.stations) {
+		if (!station.meridian) continue;
+		const obstacles = stationObstacles(system, station.id, []);
+		const siblingX = -station.meridian * 10;
+		expect(
+			proxyListDistanceKm(
+				obstacles.proxy.static,
+				siblingX,
+				0,
+				MERIDIAN_CENTER_Z,
+			),
+		).toBeLessThanOrEqual(0);
+		expect(
+			proxyListDistanceKm(
+				stationProxyOf(station).static,
+				siblingX,
+				0,
+				MERIDIAN_CENTER_Z,
+			),
+		).toBeGreaterThan(0);
+		expect(stationObstacles(system, station.id, []).proxy).toBe(
+			obstacles.proxy,
+		);
+	}
 });

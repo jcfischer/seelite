@@ -108,6 +108,7 @@ import {
 	stagedMotion,
 	proxyReachKm,
 	stationProxyOf,
+	approachProxy,
 	stationMotions,
 } from "./station-proxy";
 import {
@@ -1965,7 +1966,7 @@ export function stationObstacles(
 ): StationObstacles {
 	const station = stationOf(system, stationId);
 	return {
-		proxy: stationProxyOf(station),
+		proxy: approachProxy(station),
 		staged:
 			berthed.find(({ id }) => id === stationId)?.primitives ?? NONE_BERTHED,
 		spinRpm: station.spinRpm,
