@@ -27,7 +27,7 @@ import { makeSystem } from "../src/sim";
 import { newCommander } from "../src/station-commerce";
 import { generateContents, placeBodies } from "../src/system";
 import { sweepSources } from "../src/system-sweep";
-import { NEAR_FAR_KM } from "../src/units";
+import { AU_KM, NEAR_FAR_KM, range } from "../src/units";
 import { add, length, sub, v3 } from "../src/vec3";
 import {
 	advanceTo,
@@ -371,7 +371,12 @@ test("the cue lists what is observed and nothing otherwise", () => {
 	expect(wreckCueMarkup({ ...cue, identified: false })).toContain(
 		"DERELICT · SCANNER RETURN</small>",
 	);
-	expect(wreckCueMarkup(cue)).toContain("<strong>1,234 km</strong>");
+	const switchKm = 0.01 * AU_KM;
+	for (const km of [0.349, 0.5, 2.5, 1234, switchKm - 1, switchKm]) {
+		expect(wreckCueMarkup({ ...cue, km })).toContain(
+			`<strong>${range(km)}</strong>`,
+		);
+	}
 	expect(wreckCueMarkup(cue)).toEndWith("off nose<br>Deep space");
 	expect(wreckCueMarkup({ ...cue, observed: [] })).toEndWith("<br>Deep space");
 	expect(wreckCueMarkup({ ...cue, observed: ["Pod", "Recorder"] })).toEndWith(
