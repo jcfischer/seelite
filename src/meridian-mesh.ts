@@ -282,7 +282,7 @@ export function buildMeridian(side: MeridianSide, paint: MeridianPaint = {}) {
 		const plane = STATION_GEOMETRY.trade.aperturePlaneKm - MERIDIAN_CENTER_Z;
 		if (s < 0) tube(hub, dark, 0.41, 16.23, 0.62);
 		else {
-			const z = plane - 0.012;
+			const z = plane - 0.004;
 			const sideWall = new T.CylinderGeometry(
 				0.41,
 				0.41,
