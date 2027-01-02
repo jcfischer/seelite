@@ -10,7 +10,7 @@ import {
 	systemFromPosition,
 	systemSeedFor,
 } from "../src/galaxy";
-import { planRoute } from "../src/galaxy-route";
+import { planRoute, type Route } from "../src/galaxy-route";
 import { mix } from "../src/rng";
 
 const STARS = 65_536;
@@ -135,6 +135,32 @@ const timed = <T>(f: () => T): [T, number] => {
 	return [value, Math.round(performance.now() - t)];
 };
 
+function touchesWild(near: Near, i: number): boolean {
+	let wild = false;
+	near(i, (j) => {
+		if (j >= INHABITED) wild = true;
+	});
+	return wild;
+}
+
+function compareHomeRoutes(
+	seed: number,
+	near: Near,
+	allowed: (i: number) => boolean,
+	visit: (today: Route, found: { jumps: number; ly: number }) => void,
+) {
+	const home = generateGalaxy(seed, 0).systems;
+	for (let a = 0; a < SYSTEMS_PER_GALAXY; a += 32) {
+		const run = layered(near, [a], allowed);
+		for (let b = 0; b < SYSTEMS_PER_GALAXY; b += 7) {
+			if (a === b) continue;
+			const today = planRoute(home, home[a], home[b], JUMP_RANGE_LY);
+			if (!today) throw new Error(`seed ${seed}: no route ${a} to ${b}`);
+			visit(today, { jumps: run.jumps[b], ly: run.ly[b] });
+		}
+	}
+}
+
 function margins() {
 	for (const margin of [0, 3, 4, 5, 7]) {
 		let cut = 0;
@@ -144,26 +170,18 @@ function margins() {
 		for (const seed of SEEDS) {
 			const near = neighboursOf(build(seed, margin), JUMP_RANGE_LY);
 			for (let g = 0; g < GALAXY_COUNT; g++) {
-				let open = 0;
-				for (const i of island(g)) {
-					let wild = false;
-					near(i, (j) => {
-						if (j >= INHABITED) wild = true;
-					});
-					if (wild) open++;
-				}
-				doors.push(open);
+				doors.push(island(g).filter((i) => touchesWild(near, i)).length);
 				if (layered(near, island(g)).reached < STARS * 0.9) cut++;
 			}
-			const home = generateGalaxy(seed, 0).systems;
-			for (let a = 0; a < SYSTEMS_PER_GALAXY; a += 32) {
-				const { jumps } = layered(near, [a]);
-				for (let b = a + 1; b < SYSTEMS_PER_GALAXY; b += 9) {
-					const today = planRoute(home, home[a], home[b], JUMP_RANGE_LY);
+			compareHomeRoutes(
+				seed,
+				near,
+				() => true,
+				(today, found) => {
 					pairs++;
-					if (today && jumps[b] < today.jumps) shorter++;
-				}
-			}
+					if (found.jumps < today.jumps) shorter++;
+				},
+			);
 		}
 		doors.sort((a, b) => a - b);
 		console.log(
@@ -215,35 +233,42 @@ function costs(marginLy: number) {
 		}),
 	);
 	console.log(`${records.length} wild records ${made} ms`);
+}
+
+function parity(marginLy: number) {
 	let same = 0;
 	let compared = 0;
 	for (const seed of SEEDS) {
 		const near = neighboursOf(build(seed, marginLy), JUMP_RANGE_LY);
-		const home = generateGalaxy(seed, 0).systems;
-		for (let a = 0; a < SYSTEMS_PER_GALAXY; a += 32) {
-			const run = layered(near, [a], (i) => i < SYSTEMS_PER_GALAXY);
-			for (let b = 0; b < SYSTEMS_PER_GALAXY; b += 7) {
-				if (a === b) continue;
-				const today = planRoute(home, home[a], home[b], JUMP_RANGE_LY);
+		compareHomeRoutes(
+			seed,
+			near,
+			(i) => i < SYSTEMS_PER_GALAXY,
+			(today, found) => {
 				compared++;
 				if (
-					today?.jumps === run.jumps[b] &&
-					Math.abs(today.totalLy - run.ly[b]) < 1e-6
+					today.jumps === found.jumps &&
+					Math.abs(today.totalLy - found.ly) < 1e-6
 				)
 					same++;
-			}
-		}
+			},
+		);
 	}
 	console.log(
 		`inside the home island, ${same}/${compared} routes match today's planner in jumps and distance`,
 	);
 }
 
-const [mode, margin = "4"] = process.argv.slice(2);
-if (mode === "margins") margins();
-else if (mode === "crossings") crossings(Number(margin));
-else if (mode === "costs") costs(Number(margin));
-else
+const [mode, given = "4"] = process.argv.slice(2);
+const margin = Number(given);
+const modes: Record<string, () => void> = {
+	margins,
+	crossings: () => crossings(margin),
+	costs: () => costs(margin),
+	parity: () => parity(margin),
+};
+if (!Number.isFinite(margin) || !Object.hasOwn(modes, mode))
 	throw new Error(
-		"usage: measure-large-galaxy.ts margins | crossings | costs [margin]",
+		"usage: measure-large-galaxy.ts margins | crossings [margin] | costs [margin] | parity [margin]",
 	);
+modes[mode]();

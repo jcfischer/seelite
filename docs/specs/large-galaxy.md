@@ -53,7 +53,8 @@ draws and would be refused. Keeping the pair avoids both.
 - A save gains a ninth envelope for the wild. It is absent until the pilot reaches a
   wild star, so a save from before loads unchanged and keeps its hash.
 - The wild envelope holds only what a wild system can have: visits, knowledge,
-  discoveries, deposits and wrecks. It has no market, freight, police or shipments.
+  discoveries, deposits and wrecks. It has no market, freight, police or shipments. Ships
+  that outlast a visit arrive with the encounters of #460, which then extend the save.
 - The world generator version does not move, because no existing system changes.
   The save version does, and older builds refuse the newer save as they do today.
 - Checks for galaxy 0 to 7 and index 0 to 255 are written out in many files. They
@@ -78,22 +79,25 @@ therefore stay exactly as they are.
 
 The whole disc has the profile and flattening of an island, scaled to a radius of
 156 LY. A wild star draws its place from its own seed and draws again while it falls
-inside an island or its margin. One wild star can so be generated without the others.
+inside an island or its margin. Its seed also contains the world's **draw number**, which
+is 0 unless the promise in §4.1 fails. The layout module finds that number once for
+each world seed and passes it on. With it, one wild star can be generated without the
+others. The number follows from the seed, so it is not saved.
 
 ### 4.1 Measurements
 
-`bun scripts/measure-large-galaxy.ts margins | crossings | costs`, over eight world
-seeds. They cover this layout only.
+`bun scripts/measure-large-galaxy.ts margins | crossings | costs | parity`, over eight
+world seeds. They cover this layout only.
 
 **The margin.** Too wide a margin cuts islands off, because a 7 LY jump has to cross it.
 
 | Margin | Islands cut off, of 64 | Systems per island with a wild star in reach | Home routes that the wild would shorten |
 |---|---|---|---|
-| 0 LY | 0 | 84 to 134 | 27 of 1,048 |
-| 3 LY | 0 | 33 to 76 | 10 of 1,048 |
-| **4 LY** | **0** | **19 to 54** | **4 of 1,048** |
-| 5 LY | 0 | 9 to 35 | 3 of 1,048 |
-| 7 LY | 5 | 0 to 13 | 0 of 1,048 |
+| 0 LY | 0 | 84 to 134 | 61 of 2,352 |
+| 3 LY | 0 | 33 to 76 | 18 of 2,352 |
+| **4 LY** | **0** | **19 to 54** | **9 of 2,352** |
+| 5 LY | 0 | 9 to 35 | 6 of 2,352 |
+| 7 LY | 5 | 0 to 13 | 0 of 2,352 |
 
 **The crossings,** in fewest jumps from edge to edge, as a range over the seeds:
 
@@ -110,10 +114,11 @@ seeds. They cover this layout only.
 - These counts ignore fuel. A star that cannot be scooped makes a crossing longer.
 
 **What the build promises:** every island can reach every other at 7 LY. A test checks it
-over many seeds. A world seed that fails draws its wild stars again.
+over many seeds. If a world seed fails, the layout module raises its draw number by one
+and places its wild stars again. All eight seeds above passed with the first draw.
 
-**Cost** on an Apple M5 Pro: 73 ms to place all stars and 59 ms to label every star with
-its jump count at 7 LY, or 352 ms at 16 LY. All wild records take 79 ms, but
+**Cost** on an Apple M5 Pro: about 75 ms to place all stars and 60 ms to label every star with
+its jump count at 7 LY, or 350 to 540 ms at 16 LY. All wild records take about 80 ms, but
 the game generates single ones when it needs them.
 
 ## 5. What a wild system contains
@@ -129,7 +134,7 @@ A star, planets, moons and belts from today's generator. What has to change:
 | One to three wrecks by government | None until #460 places them |
 | The arrival panel targets the nearest station and stays empty without one | It targets the star |
 | The start system is any rich and orderly system | It is chosen from galaxy 0, as today |
-| A crime raises the pilot's wanted level even if nobody is there | Nothing is charged, because nobody can report it |
+| A crime raises the pilot's legal heat even if nobody is there | Nothing is charged, because nobody can report it |
 
 Jobs, traffic, freight, markets, distress answers, docking and music loop over the
 stations and find none. That was read in the code and not run, so the build tests it.
@@ -184,7 +189,8 @@ and a station, so "one system in ~700 generates unreachable" no longer holds.
 
 ## 9. Build order
 
-Each step can be merged alone. Until B7, a pilot sees nothing new.
+Each step can be merged alone. Until B7, a pilot sees nothing new: B6 applies to wild
+systems only, which cannot be reached before then.
 
 - **B1 Planner.** Grid and layered search replace the pairwise planner. Same routes.
 - **B2 One address check.** All written-out limits move to one module. Same behaviour.
@@ -195,7 +201,7 @@ Each step can be merged alone. Until B7, a pilot sees nothing new.
 - **B5 Saves.** The ninth envelope, with old saves loading unchanged.
 - **B6 Fuel safety.** The warning, the cool-star message and the answer to Q3.
 - **B7 Chart, sky and the first wild star.** The step a pilot sees. It carries the
-  changelog sentence and needs the principal's eye.
+  changelog sentence and needs the principal's eye. The words of B6 are approved with it.
 
 B1, B2 and B3 do not depend on each other. B4 needs B2 and B3, B5 needs B4, and B7
 needs all of them.
