@@ -120,6 +120,14 @@ const OWNERS = Object.freeze({
 		"src/live-cockpit.ts",
 		"src/station-console.ts",
 	],
+	"probe-docked-screen.mjs": [
+		"scripts/probe-docked-screen.mjs",
+		"src/freight-catchup.ts",
+		"src/freighter-incident.ts",
+		"src/live-cockpit.ts",
+		"scripts/lib/destination-run.mjs",
+		"scripts/lib/destination-hooks.mjs",
+	],
 	"probe-refinery-quote.mjs": [
 		"scripts/probe-refinery-quote.mjs",
 		"src/refinery-desk.ts",

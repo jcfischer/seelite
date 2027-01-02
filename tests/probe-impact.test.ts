@@ -365,6 +365,7 @@ describe("production contract ownership", () => {
 	test("the freighter incident, moved out of Game, selects exactly the probes that run it and smoke (node #1623)", () => {
 		const selected = impact(["src/freighter-incident.ts"]).probes!;
 		const observers = [
+			"probe-docked-screen.mjs",
 			"probe-missing-freighter.mjs",
 			"probe-requests.mjs",
 			"probe-ladders.mjs",

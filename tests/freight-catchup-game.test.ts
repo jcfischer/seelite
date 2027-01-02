@@ -49,6 +49,7 @@ test("a docked quote, its transaction and a new shipment reservation all wait fo
 			"arriveShipmentSystem",
 			"ensureTrafficActors",
 			"freightPending",
+			"settleFreight",
 			"updateTrafficAuthority",
 			"dockedStationContext",
 			"consoleInput",
@@ -224,6 +225,7 @@ test("a partial batch holds the actual simulation step before reservation, Traff
 		[
 			"step",
 			"freightPending",
+			"settleFreight",
 			"updateTrafficAuthority",
 			"ensureTrafficActors",
 			"lossFacts",

@@ -8438,17 +8438,26 @@ class Game {
 	private updateTrafficAuthority() {
 		if (this.advanceShipmentClock(true) === false) return false;
 		this.ensureTrafficActors();
-		if (this.freightPending()) {
-			const batch = this.freighterIncident.advanceFreight(
-				this.lossFacts(),
-				this.traffic.haulers,
-			);
-			this.adoptWorld(batch.world);
-			if (!batch.ready) return false;
-			if (batch.arrived) this.arriveShipmentSystem();
-		}
+		if (!this.settleFreight()) return false;
 		this.traffic.advance();
 		return true;
+	}
+
+	private settleFreight(): boolean {
+		if (!this.freightPending()) return true;
+		const batch = this.freighterIncident.advanceFreight(
+			this.lossFacts(),
+			this.traffic.haulers,
+		);
+		this.adoptWorld(batch.world);
+		if (!batch.ready) return false;
+		if (batch.arrived) this.arriveShipmentSystem();
+		return true;
+	}
+
+	private settleDockedFreight(): void {
+		if (this.freighterIncident.refining) return;
+		while (!this.settleFreight());
 	}
 
 	/** Convert a projected nose/up pair to the quaternion the ship mesh uses. */
@@ -13958,6 +13967,7 @@ class Game {
 		this.dock = out.session;
 		this.stepShipmentClues();
 		this.stepShipmentHandoff();
+		this.settleDockedFreight();
 		const end = this.visit.endTraversal(from);
 		if (end?.kind === "departed") {
 			if (end.hull) this.setFlownHull(end.hull);

@@ -18,6 +18,7 @@ import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
 	"freightPending",
+	"settleFreight",
 	"updateTrafficAuthority",
 	"advanceShipmentClock",
 	"worldAtClock",
